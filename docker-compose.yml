@@ -1,0 +1,20 @@
+# StackArche – Installation in Container Station: Anwendungen > Erstellen
+name: stackarche
+services:
+  stackarche:
+    image: ghcr.io/seven64/stackarche:latest
+    container_name: stackarche
+    restart: unless-stopped
+    # Zeit, um laufende Backups sauber zu beenden und Container wieder zu starten
+    stop_grace_period: 2m
+    ports:
+      - "8787:8787" # nur die linke Zahl ändern, z. B. "9000:8787"
+    environment:
+      TZ: Europe/Berlin
+      # STACKARCHE_HTTPS: "true" # verschlüsselte Verbindung mit eigenem Zertifikat
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - stackarche-data:/data
+volumes:
+  stackarche-data:
+    name: stackarche-data

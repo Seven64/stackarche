@@ -1,0 +1,8 @@
+.git
+.remember
+bin
+data
+docs
+e2e
+web/node_modules
+web/dist

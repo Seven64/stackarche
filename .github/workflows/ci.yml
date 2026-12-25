@@ -1,0 +1,79 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - run: test -z "$(gofmt -l cmd internal e2e web)"
+      - run: go vet ./... && go vet -tags e2e ./e2e
+      - run: go test -race ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          tags: stackarche:test
+          outputs: type=docker,dest=/tmp/image.tar
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: actions/upload-artifact@v7
+        with: { name: image, path: /tmp/image.tar, retention-days: 3 }
+
+  e2e:
+    needs: image
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [Disaster, Failures, Rename, "WebDAV|SFTP|SMB", "MariaDB|Access|USB"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - uses: actions/download-artifact@v8
+        with: { name: image, path: /tmp }
+      - run: docker load -i /tmp/image.tar
+      - run: go test -tags e2e ./e2e -v -timeout 12m -run '${{ matrix.scenario }}'
+        env: { SATEST_SHARE: "1" }
+
+  ui:
+    needs: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: image, path: /tmp }
+      - run: docker load -i /tmp/image.tar
+      - run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
+        working-directory: e2e/ui
+      # The interface uses the system font. Give the runner close relatives of
+      # Segoe UI and Cascadia Mono so that screenshots look like on a real PC.
+      - run: |
+          sudo apt-get install -y --no-install-recommends fonts-open-sans fonts-cascadia-code
+          mkdir -p ~/.config/fontconfig && cp fonts.conf ~/.config/fontconfig/fonts.conf && fc-cache -f
+          fc-match "Segoe UI"; fc-match "Cascadia Mono"
+        working-directory: e2e/ui
+      - run: sh demo.sh && node ui.mjs
+        working-directory: e2e/ui
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: screenshots, path: e2e/ui/shots, retention-days: 7 }

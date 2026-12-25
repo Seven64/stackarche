@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Sicherheitslücke melden
+    url: https://github.com/Seven64/stackarche/security/advisories/new
+    about: Bitte vertraulich melden, nicht als öffentliches Issue.
+  - name: Handbücher
+    url: https://github.com/Seven64/stackarche#dokumentation
+    about: Bedienung, Installation, Notfall und Fehlersuche.

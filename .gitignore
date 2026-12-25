@@ -1,0 +1,12 @@
+.remember/
+node_modules/
+web/dist/*
+!web/dist/.gitkeep
+/data/
+/bin/
+*.exe
+e2e/out/
+.claude/
+e2e/ui/shots/
+e2e/ui/package-lock.json
+docs/superpowers/

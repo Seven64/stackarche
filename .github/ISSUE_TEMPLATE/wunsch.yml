@@ -1,0 +1,19 @@
+name: Funktion wünschen
+description: Eine neue Funktion oder Verbesserung vorschlagen
+labels: [enhancement]
+body:
+  - type: textarea
+    id: aufgabe
+    attributes:
+      label: Welche Aufgabe willst du erledigen?
+      description: Beschreibe den Vorgang, nicht nur die gewünschte Schaltfläche.
+    validations:
+      required: true
+  - type: textarea
+    id: heute
+    attributes:
+      label: Wie löst du das heute?
+  - type: textarea
+    id: vorschlag
+    attributes:
+      label: Dein Vorschlag

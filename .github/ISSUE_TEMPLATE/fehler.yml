@@ -1,0 +1,57 @@
+name: Fehler melden
+description: Etwas funktioniert nicht wie beschrieben
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Bitte keine Passwörter eintragen und Namen oder Pfade ersetzen, die nicht öffentlich werden sollen, auch in Bildschirmfotos.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Was passiert?
+      description: Was hast du erwartet, was ist stattdessen passiert? Meldungstext bitte wörtlich.
+    validations:
+      required: true
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Schritte zum Nachstellen
+      placeholder: |
+        1. Aufgabe mit SMB-Ziel starten
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Steht unten in der Statuszeile.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: QNAP-Modell, Version von QTS oder QuTS hero, Version von Container Station
+    validations:
+      required: true
+  - type: dropdown
+    id: bereich
+    attributes:
+      label: Bereich
+      options:
+        - Installation und Aktualisierung
+        - Backup-Ziel
+        - Sichern
+        - Wiederherstellen
+        - Notfall und Neuverbinden
+        - Zeitplan und Meldungen
+        - Oberfläche
+    validations:
+      required: true
+  - type: textarea
+    id: protokoll
+    attributes:
+      label: Protokoll
+      description: Text des Laufs aus „Protokoll“ oder Ausgabe von `docker logs --tail 100 stackarche`.
