@@ -108,7 +108,7 @@ textarea { height: auto; padding: 4px 8px; font: var(--small)/1.5 var(--mono); r
 .field > span { font-size: var(--small); color: var(--soft); }
 .pair { display: grid; grid-template-columns: 1fr 96px; gap: 8px 16px; align-items: end; }
 .pair.even { grid-template-columns: 1fr 1fr auto; }
-.schedule { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 8px 16px; }
+.schedule { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 8px 16px; align-items: end; }
 .check { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; cursor: pointer; }
 .check.off { color: var(--soft); cursor: default; }
 .check input { width: 14px; height: 14px; margin: 3px 0 0; flex: none; accent-color: var(--accent); }

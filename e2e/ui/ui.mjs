@@ -8,7 +8,7 @@ const demo = process.env.DEMO_DIR ?? '/tmp/stackarche-demo'
 const out = process.env.SHOTS ?? 'shots'
 mkdirSync(out, { recursive: true })
 
-const browser = await chromium.launch()
+const browser = await chromium.launch({ args: ['--lang=de-DE'], env: { ...process.env, LANGUAGE: 'de_DE', LANG: 'de_DE.UTF-8' } })
 const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: 'de-DE', timezoneId: 'Europe/Berlin', colorScheme: 'light', acceptDownloads: true })
 const page = await context.newPage()
 page.setDefaultTimeout(30_000)
@@ -34,6 +34,7 @@ try {
     await button('Zugang anlegen').click()
     await page.getByText('sind verschieden').waitFor()
     await page.getByLabel('Passwort wiederholen').fill('demo-passwort')
+    if (await page.getByText('sind verschieden').count()) throw new Error('the old message is still shown')
     await shot('zugang')
     await button('Zugang anlegen').click()
     await page.getByText('Wohin sollen die Backups?').waitFor()
@@ -64,6 +65,7 @@ try {
     await dialog().getByLabel('Name').fill('Nächtliches Backup')
     await dialog().getByText('Nur ausgewählte').click()
     for (const p of ['home-assistant', 'jellyfin', 'nextcloud', 'pihole', 'vaultwarden']) await dialog().getByRole('checkbox', { name: new RegExp(`^${p}`) }).check()
+    await dialog().locator('.body').evaluate(e => { e.scrollTop = 0 })
     await shot('aufgabe')
     await button('Aufgabe speichern', dialog()).click()
     await page.getByText('Täglich um 03:00').waitFor()

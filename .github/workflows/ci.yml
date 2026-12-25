@@ -25,11 +25,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - id: version
+        run: echo "v=$(grep -m1 -oP '^## \[\K[0-9.]+' CHANGELOG.md)" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
         with:
           context: .
           tags: stackarche:test
+          build-args: VERSION=${{ steps.version.outputs.v }}
           outputs: type=docker,dest=/tmp/image.tar
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -72,7 +75,7 @@ jobs:
           mkdir -p ~/.config/fontconfig && cp fonts.conf ~/.config/fontconfig/fonts.conf && fc-cache -f
           fc-match "Segoe UI"; fc-match "Cascadia Mono"
         working-directory: e2e/ui
-      - run: sh demo.sh && node ui.mjs
+      - run: sudo hostname nas && sh demo.sh && node ui.mjs
         working-directory: e2e/ui
       - if: always()
         uses: actions/upload-artifact@v7

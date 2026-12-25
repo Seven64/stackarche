@@ -47,7 +47,7 @@ function Entry({ setup, onDone, onLanguage }: { setup: boolean; onDone: () => vo
         <Logo />
         <Button look="quiet" onClick={() => onLanguage(getLang() === 'de' ? 'en' : 'de')}>{t('In English', 'Auf Deutsch')}</Button>
       </div>
-      <form className="panel" onSubmit={e => { e.preventDefault(); void submit() }}>
+      <form className="panel" onChange={() => setError('')} onSubmit={e => { e.preventDefault(); void submit() }}>
         <h1>{setup ? t('Zugang anlegen', 'Create access') : t('Anmelden', 'Log in')}</h1>
         {setup && <p>{t('Mit diesem Zugang steuerst du später alle Backups.', 'You will control all backups with this access.')}</p>}
         <Field label={t('Benutzername', 'User name')}><input autoFocus={!setup} autoComplete="username" required value={user} onChange={e => setUser(e.target.value)} /></Field>
