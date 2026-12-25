@@ -145,7 +145,7 @@ try {
     await dialog().getByLabel('Backup-Passwort').fill(secret)
     await button('Backup verbinden', dialog()).click()
     await button('Einstellungen übernehmen', dialog()).click()
-    await dialog().getByText(/^1 Aufgaben/).waitFor()
+    await dialog().getByText(/^1 Aufgabe und/).waitFor()
     await button('Schließen', dialog().locator('footer')).click()
     await go('Aufgaben')
     await page.getByText('Nächtliches Backup').waitFor()

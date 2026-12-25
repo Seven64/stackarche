@@ -72,8 +72,8 @@ small { display: block; font-size: var(--small); color: var(--soft); }
 .tree a:hover { background: var(--sunken); }
 .tree a[aria-current] { background: var(--accent-soft); color: var(--accent); }
 .work { overflow: auto; background: var(--surface); padding: 16px 24px 32px; }
-.work > * { max-width: 1040px; }
-.work > * + * { margin-top: 16px; }
+.work > :not(dialog) { max-width: 1040px; }
+.work > * + :not(dialog) { margin-top: 16px; }
 .statusbar { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 26px; padding: 0 16px; border-top: 1px solid var(--line); font-size: var(--small); color: var(--soft); }
 .statusbar button { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 4px; margin-left: -4px; border: 0; border-radius: var(--radius); background: none; color: var(--ink); cursor: pointer; }
 .statusbar button:hover { background: var(--sunken); }

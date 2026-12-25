@@ -1,6 +1,6 @@
 # Test auf der eigenen QNAP
 
-**Stand:** 2026-12-25, Version 0.1.0. 
+**Stand:** 2026-12-25, Version 0.1.0.
 Dauert etwa eine halbe Stunde. Für den Test wird nur ein Wegwerf-Projekt gelöscht, deine echten Container nicht.
 
 **Notiere dir vorab:** Modell, QTS-/QuTS-Version, Version von Container Station.
