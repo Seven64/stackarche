@@ -123,7 +123,8 @@ go test -tags e2e ./e2e -v             # echte Abläufe gegen Docker, legt nur O
 cd web && npm ci && npm run dev        # Oberfläche, braucht ein laufendes StackArche auf Port 8787
 ```
 
-Rundgang durch die Oberfläche mit Playwright: `e2e/ui`, nur auf einem leeren Rechner ausführen. Einzelheiten: [Technik](docs/TECHNIK.md).
+Rundgang durch die Oberfläche mit Playwright: `e2e/ui`, nur auf einem leeren Rechner ausführen. Einzelheiten: [Technik](docs/TECHNIK.md). Was jede
+Datei macht: [Der Code erklärt](docs/CODE.md).
 
 </details>
 
@@ -169,7 +170,7 @@ Offene Punkte ohne festen Termin. Was schon fertig ist, steht im [Changelog](CHA
 | Einstieg | [Schnellstart](docs/GUIDE.md) |
 | Anwender | [Benutzerhandbuch](docs/BENUTZERHANDBUCH.md), [Notfall](docs/NOTFALL.md) |
 | Administration | [Installationshandbuch](docs/INSTALLATION.md), [Betrieb und Fehlersuche](docs/RUNBOOK.md), [Test auf der eigenen QNAP](docs/QNAP-TEST.md), [Änderungen je Version](CHANGELOG.md) |
-| Entwicklung | [Technik und Snapshot-Format](docs/TECHNIK.md), [Logo und Diagramme](docs/assets/README.md) |
+| Entwicklung | [Technik und Snapshot-Format](docs/TECHNIK.md), [Der Code erklärt](docs/CODE.md), [Logo und Diagramme](docs/assets/README.md) |
 
 ## Hilfe und Sicherheit
 

@@ -1,32 +1,45 @@
+# Automatische Prüfung auf GitHub bei jeder Änderung.
 name: CI
+# Wann? Bei jedem Push auf main und bei jedem Pull Request.
 on:
   push:
     branches: [main]
   pull_request:
+# Die Prüfung darf den Quelltext nur lesen.
 permissions:
   contents: read
+# Kommt eine neuere Änderung, wird die ältere Prüfung abgebrochen.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Go-Code: Schreibweise, verdächtige Stellen, Tests und bekannte Sicherheitslücken.
   unit:
     runs-on: ubuntu-latest
     steps:
+      # Quelltext holen und Go in der Version aus go.mod einrichten.
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with: { go-version-file: go.mod }
+      # Ist der Code einheitlich formatiert?
       - run: test -z "$(gofmt -l cmd internal e2e web)"
+      # go vet sucht verdächtige Stellen, auch in den Tests mit echtem Docker.
       - run: go vet ./... && go vet -tags e2e ./e2e
+      # Tests ohne Docker. -race findet Fehler bei gleichzeitigen Zugriffen.
       - run: go test -race ./...
+      # Pakete auf bekannte Sicherheitslücken prüfen.
       - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
+  # Docker-Image bauen und für die folgenden Prüfungen bereitlegen.
   image:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Versionsnummer aus dem neuesten Eintrag im CHANGELOG lesen.
       - id: version
         run: echo "v=$(grep -m1 -oP '^## \[\K[0-9.]+' CHANGELOG.md)" >> "$GITHUB_OUTPUT"
+      # Image bauen und als Datei ablegen. Der Zwischenspeicher macht spätere Läufe schneller.
       - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
         with:
@@ -36,14 +49,17 @@ jobs:
           outputs: type=docker,dest=/tmp/image.tar
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # Datei für die anderen Prüfungen hochladen, 3 Tage aufheben.
       - uses: actions/upload-artifact@v7
         with: { name: image, path: /tmp/image.tar, retention-days: 3 }
 
-  # Emulated, so this only proves that the ARM image builds, starts and brings working tools.
+  # Image für ARM-Prozessoren. Sie werden hier nur nachgebildet. Das zeigt also nur, dass sich das Image bauen
+  # und starten lässt und die Werkzeuge darin laufen.
   arm64:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Nachbildung einrichten und das Image für ARM bauen.
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
@@ -53,6 +69,8 @@ jobs:
           tags: stackarche:arm64
           load: true
           cache-from: type=gha
+      # Prozessorart prüfen, alle Programme einmal aufrufen, StackArche starten und bis zu eine Minute auf
+      # Antwort warten.
       - run: |
           test "$(docker image inspect -f '{{.Architecture}}' stackarche:arm64)" = arm64
           docker run --rm --platform linux/arm64 --entrypoint sh stackarche:arm64 -c 'uname -m && restic version && rclone version && stackarche version'
@@ -60,9 +78,12 @@ jobs:
           for i in $(seq 30); do curl -fsS http://localhost:8787/healthz && exit 0; sleep 2; done
           docker logs arm; exit 1
 
+  # Tests mit echtem Docker: sichern, zerstören, wiederherstellen.
   e2e:
+    # Erst wenn das Image fertig ist.
     needs: image
     runs-on: ubuntu-latest
+    # Fünf Gruppen laufen gleichzeitig. Schlägt eine fehl, laufen die übrigen weiter.
     strategy:
       fail-fast: false
       matrix:
@@ -71,17 +92,21 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with: { go-version-file: go.mod }
+      # Fertiges Image holen und laden, dann die Tests der Gruppe ausführen.
       - uses: actions/download-artifact@v8
         with: { name: image, path: /tmp }
       - run: docker load -i /tmp/image.tar
       - run: go test -tags e2e ./e2e -v -timeout 12m -run '${{ matrix.scenario }}'
+        # Erlaubt den USB-Test, der den Ordner /share/external anlegt.
         env: { SATEST_SHARE: "1" }
 
+  # Weboberfläche in einem echten Browser durchklicken.
   ui:
     needs: image
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Node.js, Image und den Testbrowser einrichten.
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - uses: actions/download-artifact@v8
@@ -89,15 +114,17 @@ jobs:
       - run: docker load -i /tmp/image.tar
       - run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
         working-directory: e2e/ui
-      # The interface uses the system font. Give the runner close relatives of
-      # Segoe UI and Cascadia Mono so that screenshots look like on a real PC.
+      # Die Oberfläche benutzt die Schrift des Betriebssystems. Hier werden nahe Verwandte von Segoe UI und
+      # Cascadia Mono installiert, damit die Bildschirmfotos wie auf einem echten PC aussehen.
       - run: |
           sudo apt-get install -y --no-install-recommends fonts-open-sans fonts-cascadia-code
           mkdir -p ~/.config/fontconfig && cp fonts.conf ~/.config/fontconfig/fonts.conf && fc-cache -f
           fc-match "Segoe UI"; fc-match "Cascadia Mono"
         working-directory: e2e/ui
+      # Rechner „nas“ nennen, Beispielprojekte starten und den Test ausführen.
       - run: sudo hostname nas && sh demo.sh && node ui.mjs
         working-directory: e2e/ui
+      # Bildschirmfotos immer hochladen, auch nach einem Fehler.
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: screenshots, path: e2e/ui/shots, retention-days: 7 }

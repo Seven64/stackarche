@@ -1,5 +1,8 @@
+# Gemeinsame Schreibregeln für alle Editoren. root: nicht in übergeordneten Ordnern weitersuchen.
 root = true
 
+# Für alle Dateien: UTF-8, Zeilenende wie unter Linux, Leerzeile am Ende, keine Leerzeichen am Zeilenende,
+# zwei Leerzeichen einrücken.
 [*]
 charset = utf-8
 end_of_line = lf
@@ -8,15 +11,19 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 2
 
+# Go rückt mit Tabulatoren ein.
 [*.go]
 indent_style = tab
 indent_size = 4
 
+# Vier Leerzeichen für PowerShell, Python und SQL.
 [*.{ps1,py,sql}]
 indent_size = 4
 
+# Auch die Paketlisten von Go benutzen Tabulatoren.
 [{go.mod,go.sum}]
 indent_style = tab
 
+# In Markdown haben Leerzeichen am Zeilenende eine Bedeutung.
 [*.md]
 trim_trailing_whitespace = false

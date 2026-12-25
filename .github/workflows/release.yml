@@ -1,7 +1,10 @@
+# Veröffentlicht eine neue Version.
 name: Release
+# Wann? Sobald eine Markierung wie v0.1.0 hochgeladen wird.
 on:
   push:
     tags: ["v*"]
+# Darf Veröffentlichungen anlegen und Images hochladen.
 permissions:
   contents: write
   packages: write
@@ -10,14 +13,17 @@ jobs:
   image:
     runs-on: ubuntu-latest
     steps:
+      # Quelltext holen und das Bauen für mehrere Prozessorarten einrichten.
       - uses: actions/checkout@v7
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
+      # Bei der Image-Ablage von GitHub anmelden, mit einem Schlüssel, der nur für diesen Lauf gilt.
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Namen des Images bestimmen: volle Version (0.1.0), Hauptversion (0.1) und latest.
       - id: meta
         uses: docker/metadata-action@v6
         with:
@@ -26,6 +32,7 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest
+      # Image für Intel/AMD und ARM bauen und hochladen.
       - uses: docker/build-push-action@v7
         with:
           context: .
@@ -35,7 +42,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: VERSION=${{ steps.meta.outputs.version }}
           cache-from: type=gha
-      # The notes are the section of this version in the changelog.
+      # Der Text der Veröffentlichung ist der Abschnitt dieser Version im CHANGELOG. Fehlt er, bricht der Lauf
+      # ab. docker-compose.yml wird als Datei angehängt.
       - run: |
           awk -v v="[${GITHUB_REF_NAME#v}]" '/^## \[/{on=index($0,v)>0;next} /^\[[0-9]/{on=0} on' CHANGELOG.md > /tmp/notes.md
           test -s /tmp/notes.md

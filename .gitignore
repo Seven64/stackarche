@@ -1,12 +1,19 @@
+# Diese Dateien kommen nicht ins Repository.
+# Lokale Notizen.
 .remember/
+# Heruntergeladene Pakete.
 node_modules/
+# Fertig gebaute Oberfläche. Nur .gitkeep bleibt, damit der Ordner für Go vorhanden ist.
 web/dist/*
 !web/dist/.gitkeep
+# Datenbank beim Entwickeln, gebaute Programme.
 /data/
 /bin/
 *.exe
+# Ausgaben der Tests, Einstellungen von Werkzeugen und Bildschirmfotos.
 e2e/out/
 .claude/
 e2e/ui/shots/
+# Paketliste des Oberflächentests und interne Planungen.
 e2e/ui/package-lock.json
 docs/superpowers/

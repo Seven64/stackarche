@@ -1,16 +1,17 @@
+// Regeln, nach denen TypeScript den Code prüft.
 {
   "compilerOptions": {
-    "target": "ES2022",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "jsx": "react-jsx",
-    "strict": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "skipLibCheck": true,
-    "noEmit": true,
-    "types": ["vite/client"]
+    "target": "ES2022", // Sprachstand der Browser
+    "lib": ["ES2022", "DOM", "DOM.Iterable"], // verfügbare Funktionen: Sprache und Browser
+    "module": "ESNext", // moderne import/export-Schreibweise
+    "moduleResolution": "bundler", // Pakete so suchen, wie Vite es tut
+    "jsx": "react-jsx", // JSX ohne eigenen React-Import
+    "strict": true, // strenge Prüfung
+    "noUnusedLocals": true, // unbenutzte Variablen melden
+    "noUnusedParameters": true, // unbenutzte Parameter melden
+    "skipLibCheck": true, // Typdateien fremder Pakete nicht prüfen
+    "noEmit": true, // nur prüfen, das Bauen übernimmt Vite
+    "types": ["vite/client"] // Typen für Vite
   },
-  "include": ["src"]
+  "include": ["src"] // nur dieser Ordner
 }

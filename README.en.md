@@ -170,7 +170,7 @@ Open points without a fixed date. What is done can be found in the [changelog](C
 | Getting started | [Quick start](docs/en/GUIDE.md) |
 | Users | [User manual](docs/en/USER-MANUAL.md), [emergency](docs/en/EMERGENCY.md) |
 | Administration | [Installation manual](docs/en/INSTALLATION.md), [operation and troubleshooting](docs/en/RUNBOOK.md), [test on your own QNAP](docs/en/QNAP-TEST.md), [changes per version](CHANGELOG.md) (German) |
-| Development | [Technical notes and snapshot format](docs/en/TECHNICAL.md) |
+| Development | [Technical notes and snapshot format](docs/en/TECHNICAL.md), [the code explained](docs/en/CODE.md) |
 
 ## Help and security
 

@@ -1,17 +1,21 @@
 package server
 
+// html/template setzt Werte so ein, dass sie keinen Schaden im HTML anrichten können.
 import (
-	"bytes"
-	"html/template"
-	"net/http"
-	"path"
-	"strings"
-	"time"
+	"bytes"         // Daten im Arbeitsspeicher
+	"html/template" // HTML sicher ausfüllen
+	"net/http"      // Webserver und Anfragen
+	"path"          // Pfade mit /
+	"strings"       // Texte durchsuchen und zerlegen
+	"time"          // Uhrzeit und Dauer
 
-	"github.com/Seven64/stackarche/internal/model"
+	"github.com/Seven64/stackarche/internal/model" // gemeinsame Datentypen
 )
 
-// sheet is the emergency sheet: everything needed when StackArche is gone.
+// sheet ist das Notfallblatt: alles, was man braucht, wenn StackArche weg ist. Es ist eine vollständige
+// HTML-Seite. {{if eq .Lang "de"}} wählt die Sprache, {{.T.…}} setzt Angaben zum Ziel ein. Reihenfolge:
+// Warnhinweis, Tabelle mit Ort und Backup-Passwort, Weg 1 mit StackArche, Weg 2 nur mit restic, Inhalt des
+// wiederhergestellten Ordners.
 var sheet = template.Must(template.New("sheet").Parse(`<!DOCTYPE html>
 <html lang="{{.Lang}}"><head><meta charset="utf-8"><title>{{.Title}}</title>
 <style>
@@ -82,8 +86,10 @@ docker run --rm -it -v "/share/Backup/copy:/repo" -v "{{.Out}}:/restore" restic/
 </body></html>
 `))
 
+// place schreibt den Ort des Backups so, wie man ihn auch woanders eingeben würde.
 func place(t model.Target) string {
 	switch t.Type {
+	// Windows-Schreibweise: zwei umgekehrte Schrägstriche, Server, Freigabe und Pfad.
 	case model.TargetSMB:
 		return `\\` + t.Host + `\` + strings.ReplaceAll(strings.Trim(path.Join(t.Share, t.Path), "/"), "/", `\`)
 	case model.TargetWebDAV:
@@ -91,11 +97,12 @@ func place(t model.Target) string {
 	case model.TargetSFTP:
 		return "sftp://" + t.Host + "/" + strings.Trim(t.Path, "/")
 	}
+	// Ordner und USB-Festplatten: einfach der Pfad.
 	return t.Path
 }
 
-// emergency returns the sheet. It shows the backup password and therefore asks
-// for the login password again.
+// emergency liefert das Blatt. Weil darauf das Backup-Passwort steht, wird das Anmeldepasswort noch einmal
+// verlangt.
 func (s *Server) emergency(w http.ResponseWriter, r *http.Request) (any, error) {
 	var in struct {
 		Password string `json:"password"`
@@ -106,12 +113,15 @@ func (s *Server) emergency(w http.ResponseWriter, r *http.Request) (any, error) 
 	if err := s.checkPassword(r, nil, in.Password); err != nil {
 		return nil, err
 	}
+	// Ziel mit Passwort laden.
 	t, err := s.E.Target(r.PathValue("id"))
 	if err != nil {
 		return nil, err
 	}
+	// T liefert hier die Kennung der eingestellten Sprache.
 	lang := s.E.T("de", "en")
 	var buf bytes.Buffer
+	// Vorlage ausfüllen. Zuerst in den Speicher, damit bei einem Fehler keine halbe Seite ankommt.
 	err = sheet.Execute(&buf, map[string]any{
 		"Lang": lang, "Title": s.E.T("StackArche-Notfallblatt", "StackArche emergency sheet"), "Date": time.Now().Format("2006-01-02 15:04"),
 		"Host": s.E.Host().Name, "T": t, "Place": place(t), "Local": t.OnHost(), "Out": "/share/Public/stackarche-restore",
@@ -119,6 +129,7 @@ func (s *Server) emergency(w http.ResponseWriter, r *http.Request) (any, error) 
 	if err != nil {
 		return nil, err
 	}
+	// Als Webseite senden. nil bedeutet: Die Antwort ist schon geschrieben.
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, err = w.Write(buf.Bytes())
 	return nil, err

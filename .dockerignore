@@ -1,8 +1,12 @@
+# Diese Dateien werden beim Bauen des Images nicht mitgeschickt.
 .git
+# Lokale Notizen, Ausgaben und Daten.
 .remember
 bin
 data
+# Handbücher und Tests braucht das Image nicht.
 docs
 e2e
+# Wird im Image selbst neu erzeugt.
 web/node_modules
 web/dist

@@ -3,6 +3,13 @@
 Alle wichtigen Änderungen an StackArche. Aufbau nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Images und Installationsdatei
 stehen beim jeweiligen [Release](https://github.com/Seven64/stackarche/releases).
 
+## [Unveröffentlicht]
+
+### Dokumentation
+
+- Der gesamte Quellcode ist auf Deutsch erklärt. Der Wegweiser dazu: [Der Code erklärt](https://github.com/Seven64/stackarche/blob/main/docs/CODE.md).
+  Am Programm selbst ändert sich nichts.
+
 ## [0.1.0] - 2026-12-25
 
 Erste Version. Automatisch getestet auf Linux mit Docker, **noch nicht auf echter QNAP-Hardware**. Bitte zuerst die

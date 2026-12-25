@@ -1,20 +1,32 @@
 # StackArche – Installation in Container Station: Anwendungen > Erstellen
+# Name der Anwendung
 name: stackarche
+# Es gibt nur einen Container.
 services:
   stackarche:
+    # fertiges Image von GitHub
     image: ghcr.io/seven64/stackarche:latest
+    # fester Name, damit Befehle aus dem Handbuch passen
     container_name: stackarche
+    # nach einem Neustart der NAS wieder starten, außer er wurde von Hand gestoppt
     restart: unless-stopped
     # Zeit, um laufende Backups sauber zu beenden und Container wieder zu starten
     stop_grace_period: 2m
+    # Links der Port auf der NAS, rechts der im Container.
     ports:
       - "8787:8787" # nur die linke Zahl ändern, z. B. "9000:8787"
+    # Einstellungen
     environment:
+      # Zeitzone für Zeitpläne und Protokolle
       TZ: Europe/Berlin
       # STACKARCHE_HTTPS: "true" # verschlüsselte Verbindung mit eigenem Zertifikat
+    # Verbindungen nach außen
     volumes:
+      # Zugang zu Docker. Damit kann StackArche Container sichern, anhalten und anlegen.
       - /var/run/docker.sock:/var/run/docker.sock
+      # Eigene Datenbank mit Aufgaben, Zielen und Einstellungen.
       - stackarche-data:/data
+# Das Volume für diese Datenbank, mit festem Namen.
 volumes:
   stackarche-data:
     name: stackarche-data

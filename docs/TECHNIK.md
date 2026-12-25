@@ -23,6 +23,8 @@
 | `web` | Oberfläche (React, TypeScript), wird ins Programm eingebettet |
 | `e2e` | Tests mit echten Containern, in `e2e/ui` für die Oberfläche |
 
+Was jede einzelne Datei macht und wie man den Code liest: [Der Code erklärt](CODE.md).
+
 - Der Hauptcontainer selbst hat keinen Ordner der NAS eingebunden. Lesen und Schreiben erledigen kurzlebige Hilfscontainer aus demselben Image, beim Sichern mit schreibgeschützten Mounts.
 - Passwörter kommen als Datei in den Hilfscontainer, nicht als Umgebungsvariable. In der Datenbank sind sie mit AES-GCM verschlüsselt, der Schlüssel liegt daneben in `/data/secret.key`. Wer das ganze Volume `stackarche-data` lesen kann, kann sie also entschlüsseln.
 - Alle Vorgänge laufen nacheinander.

@@ -1,14 +1,18 @@
+// Name des Go-Moduls. Alle Importe innerhalb des Projekts beginnen damit.
 module github.com/Seven64/stackarche
 
+// Mindestens benötigte Go-Version.
 go 1.27.5
 
+// Direkt benutzte Fremdpakete.
 require (
-	github.com/robfig/cron/v3 v3.0.1
-	golang.org/x/crypto v0.62.0
-	gopkg.in/yaml.v3 v3.0.1
-	modernc.org/sqlite v1.64.0
+	github.com/robfig/cron/v3 v3.0.1 // Zeitpläne in Cron-Schreibweise
+	golang.org/x/crypto v0.62.0 // Passwörter prüfen und SSH-Schlüssel lesen
+	gopkg.in/yaml.v3 v3.0.1 // Compose-Dateien lesen
+	modernc.org/sqlite v1.64.0 // SQLite-Datenbank
 )
 
+// Pakete, die nur von den oben genannten gebraucht werden. Go pflegt diese Liste selbst.
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect

@@ -1,249 +1,252 @@
-// Package model holds the data types shared by engine, store and web server.
+// Paket model enthält die Datentypen, die Kern, Datenbank und Webserver gemeinsam benutzen. Die Angaben in
+// `json:"..."` legen fest, wie ein Feld in der API und in gespeicherten Dateien heißt. omitempty lässt leere
+// Felder weg.
 package model
 
+// encoding/json für unverändertes JSON, time für Zeitpunkte, docker für dessen Datentypen.
 import (
-	"encoding/json"
-	"time"
+	"encoding/json" // JSON lesen und schreiben
+	"time"          // Uhrzeit und Dauer
 
-	"github.com/Seven64/stackarche/internal/docker"
+	"github.com/Seven64/stackarche/internal/docker" // Zugang zu Docker
 )
 
-// Kinds of backup targets.
+// Arten von Backup-Zielen.
 const (
-	TargetLocal  = "local"
-	TargetUSB    = "usb"
-	TargetSMB    = "smb"
-	TargetWebDAV = "webdav"
-	TargetSFTP   = "sftp"
+	TargetLocal  = "local"  // Ordner auf dem Host
+	TargetUSB    = "usb"    // USB-Festplatte
+	TargetSMB    = "smb"    // Windows-/NAS-Freigabe
+	TargetWebDAV = "webdav" // z. B. Nextcloud
+	TargetSFTP   = "sftp"   // Server oder andere NAS über SSH
 )
 
-// Target is a place backups are written to. The three secret fields never
-// leave the server; see Public.
+// Target ist ein Ort, an den gesichert wird. Die drei geheimen Felder am Ende verlassen den Server nie, siehe
+// Public.
 type Target struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Type      string    `json:"type"`
-	Path      string    `json:"path"`              // host path, or path below share/URL/login
-	Host      string    `json:"host,omitempty"`    // smb, sftp
-	Port      int       `json:"port,omitempty"`    // smb, sftp
-	Share     string    `json:"share,omitempty"`   // smb
-	Domain    string    `json:"domain,omitempty"`  // smb
-	URL       string    `json:"url,omitempty"`     // webdav
-	User      string    `json:"user,omitempty"`    // smb, webdav, sftp
-	HostKey   string    `json:"hostKey,omitempty"` // sftp, pinned on first connection
-	CheckCron string    `json:"checkCron"`         // empty: no regular check
-	CreatedAt time.Time `json:"createdAt"`
+	ID        string    `json:"id"`                // zufällige Kennung
+	Name      string    `json:"name"`              // Anzeigename
+	Type      string    `json:"type"`              // eine der Arten oben
+	Path      string    `json:"path"`              // Ordner auf dem Host oder Unterordner in Freigabe, URL oder Login
+	Host      string    `json:"host,omitempty"`    // SMB, SFTP
+	Port      int       `json:"port,omitempty"`    // SMB, SFTP
+	Share     string    `json:"share,omitempty"`   // SMB: Name der Freigabe
+	Domain    string    `json:"domain,omitempty"`  // SMB: Windows-Domäne
+	URL       string    `json:"url,omitempty"`     // WebDAV
+	User      string    `json:"user,omitempty"`    // SMB, WebDAV, SFTP
+	HostKey   string    `json:"hostKey,omitempty"` // SFTP: Schlüssel des Servers, beim ersten Verbinden festgehalten
+	CheckCron string    `json:"checkCron"`         // Zeitplan der Prüfung, leer: keine regelmäßige Prüfung
+	CreatedAt time.Time `json:"createdAt"`         // angelegt am
 
-	LastCheckAt *time.Time `json:"lastCheckAt,omitempty"`
-	LastCheckOK bool       `json:"lastCheckOk"`
+	LastCheckAt *time.Time `json:"lastCheckAt,omitempty"` // letzte Prüfung, nil: noch nie
+	LastCheckOK bool       `json:"lastCheckOk"`           // war sie in Ordnung?
 
-	Password     string `json:"password,omitempty"`
-	PrivateKey   string `json:"privateKey,omitempty"`
-	RepoPassword string `json:"repoPassword,omitempty"`
+	Password     string `json:"password,omitempty"`     // geheim: Passwort des Zugangs
+	PrivateKey   string `json:"privateKey,omitempty"`   // geheim: SSH-Schlüssel
+	RepoPassword string `json:"repoPassword,omitempty"` // geheim: Backup-Passwort, verschlüsselt die Snapshots
 }
 
-// OnHost reports whether the target is a folder of the NAS itself.
+// OnHost sagt, ob das Ziel ein Ordner auf dem Host selbst ist.
 func (t Target) OnHost() bool { return t.Type == TargetLocal || t.Type == TargetUSB }
 
-// Public returns the target without secrets.
+// Public gibt das Ziel ohne geheime Felder zurück. t ist eine Kopie, das Original bleibt unverändert.
 func (t Target) Public() Target {
 	t.Password, t.PrivateKey, t.RepoPassword = "", "", ""
 	return t
 }
 
-// Selection says which parts of a project are saved.
+// Selection legt fest, welche Teile eines Projekts gesichert werden.
 type Selection struct {
-	Config        bool     `json:"config"`
-	Images        bool     `json:"images"`
-	Data          bool     `json:"data"`
-	Dumps         bool     `json:"dumps"`
-	ExcludeMounts []string `json:"excludeMounts,omitempty"`
+	Config        bool     `json:"config"`                  // Compose-Datei, .env und Ähnliches
+	Images        bool     `json:"images"`                  // „Container“ in der Oberfläche: Images samt Änderungen
+	Data          bool     `json:"data"`                    // Volumes und Ordner
+	Dumps         bool     `json:"dumps"`                   // SQL-Export von Datenbanken
+	ExcludeMounts []string `json:"excludeMounts,omitempty"` // einzelne Volumes oder Ordner, die ausgelassen werden
 }
 
-// Any reports whether anything is selected.
+// Any sagt, ob überhaupt etwas ausgewählt ist.
 func (s Selection) Any() bool { return s.Config || s.Images || s.Data || s.Dumps }
 
-// How containers are treated while their data is read.
+// Was mit den Containern passiert, während ihre Daten gelesen werden.
 const (
-	ModeLive  = "live"
-	ModePause = "pause"
-	ModeStop  = "stop"
+	ModeLive  = "live"  // laufen weiter
+	ModePause = "pause" // werden eingefroren
+	ModeStop  = "stop"  // werden kurz gestoppt
 )
 
-// JobProject is one project of a job.
+// JobProject ist ein Projekt innerhalb einer Aufgabe.
 type JobProject struct {
-	ID        string    `json:"id"`
-	Selection Selection `json:"selection"`
+	ID        string    `json:"id"`        // z. B. compose:nextcloud
+	Selection Selection `json:"selection"` // was davon gesichert wird
 }
 
-// Retention is how many snapshots are kept. All zero: keep everything.
+// Retention legt fest, wie viele Snapshots bleiben. Alles 0: nichts wird gelöscht.
 type Retention struct {
-	Last    int `json:"last"`
-	Daily   int `json:"daily"`
-	Weekly  int `json:"weekly"`
-	Monthly int `json:"monthly"`
-	Yearly  int `json:"yearly"`
+	Last    int `json:"last"`    // die letzten n
+	Daily   int `json:"daily"`   // je Tag einer, für n Tage
+	Weekly  int `json:"weekly"`  // je Woche einer
+	Monthly int `json:"monthly"` // je Monat einer
+	Yearly  int `json:"yearly"`  // je Jahr einer
 }
 
-// Empty reports whether nothing would ever be deleted.
+// Empty sagt, ob nie etwas gelöscht würde.
 func (r Retention) Empty() bool { return r == Retention{} }
 
-// Job is a saved backup task.
+// Job ist eine gespeicherte Aufgabe.
 type Job struct {
-	ID           string       `json:"id"`
-	Name         string       `json:"name"`
-	Enabled      bool         `json:"enabled"`
-	AllProjects  bool         `json:"allProjects"`
-	AllSelection Selection    `json:"allSelection"`
-	Projects     []JobProject `json:"projects"`
-	Targets      []string     `json:"targets"`
-	Cron         string       `json:"cron"` // empty: only by hand
-	Mode         string       `json:"mode"`
-	Retention    Retention    `json:"retention"`
-	NextRun      *time.Time   `json:"nextRun,omitempty"`
+	ID           string       `json:"id"`                // zufällige Kennung
+	Name         string       `json:"name"`              // Anzeigename
+	Enabled      bool         `json:"enabled"`           // Zeitplan an oder aus
+	AllProjects  bool         `json:"allProjects"`       // alle Projekte, auch künftige
+	AllSelection Selection    `json:"allSelection"`      // Teile, die bei „alle Projekte“ gelten
+	Projects     []JobProject `json:"projects"`          // sonst: ausgewählte Projekte
+	Targets      []string     `json:"targets"`           // Kennungen der Ziele
+	Cron         string       `json:"cron"`              // Zeitplan, leer: nur von Hand
+	Mode         string       `json:"mode"`              // laufen lassen, pausieren oder stoppen
+	Retention    Retention    `json:"retention"`         // Aufbewahrung
+	NextRun      *time.Time   `json:"nextRun,omitempty"` // nächster Start, nur für die Anzeige
 }
 
-// States of a run.
+// Zustände eines Laufs.
 const (
-	StatusQueued   = "queued"
-	StatusRunning  = "running"
-	StatusSuccess  = "success"
-	StatusWarning  = "warning"
-	StatusFailed   = "failed"
-	StatusCanceled = "canceled"
+	StatusQueued   = "queued"   // wartet
+	StatusRunning  = "running"  // läuft
+	StatusSuccess  = "success"  // erfolgreich
+	StatusWarning  = "warning"  // mit Warnungen
+	StatusFailed   = "failed"   // fehlgeschlagen
+	StatusCanceled = "canceled" // abgebrochen
 )
 
-// RunItem is the result for one project on one target.
+// RunItem ist das Ergebnis für ein Projekt auf einem Ziel.
 type RunItem struct {
-	Name       string `json:"name"`
-	Target     string `json:"target,omitempty"`
-	Status     string `json:"status"`
-	Message    string `json:"message,omitempty"`
-	SnapshotID string `json:"snapshotId,omitempty"`
+	Name       string `json:"name"`                 // Projekt
+	Target     string `json:"target,omitempty"`     // Ziel
+	Status     string `json:"status"`               // Zustand
+	Message    string `json:"message,omitempty"`    // Fehlertext oder Hinweis
+	SnapshotID string `json:"snapshotId,omitempty"` // entstandener Snapshot
 }
 
-// Run is one execution of anything that takes time.
+// Run ist ein Durchlauf von allem, was länger dauert.
 type Run struct {
-	ID         string     `json:"id"`
-	Kind       string     `json:"kind"` // backup, restore, full-restore, check, delete
-	Title      string     `json:"title"`
-	JobID      string     `json:"jobId,omitempty"`
-	Trigger    string     `json:"trigger"` // manual, schedule
-	Status     string     `json:"status"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	StartedAt  *time.Time `json:"startedAt,omitempty"`
-	FinishedAt *time.Time `json:"finishedAt,omitempty"`
-	Phase      string     `json:"phase,omitempty"`
-	Percent    float64    `json:"percent"`
-	BytesTotal int64      `json:"bytesTotal"`
-	BytesAdded int64      `json:"bytesAdded"`
-	Message    string     `json:"message,omitempty"`
-	Items      []RunItem  `json:"items"`
+	ID         string     `json:"id"`                   // zufällige Kennung
+	Kind       string     `json:"kind"`                 // backup, restore, full-restore, check oder delete
+	Title      string     `json:"title"`                // Überschrift
+	JobID      string     `json:"jobId,omitempty"`      // zugehörige Aufgabe, falls vorhanden
+	Trigger    string     `json:"trigger"`              // manual (von Hand) oder schedule (Zeitplan)
+	Status     string     `json:"status"`               // Zustand, siehe oben
+	CreatedAt  time.Time  `json:"createdAt"`            // eingereiht
+	StartedAt  *time.Time `json:"startedAt,omitempty"`  // begonnen
+	FinishedAt *time.Time `json:"finishedAt,omitempty"` // beendet
+	Phase      string     `json:"phase,omitempty"`      // aktueller Schritt als Text
+	Percent    float64    `json:"percent"`              // Fortschritt des Schritts von 0 bis 1
+	BytesTotal int64      `json:"bytesTotal"`           // gelesene Datenmenge
+	BytesAdded int64      `json:"bytesAdded"`           // davon neu gespeichert
+	Message    string     `json:"message,omitempty"`    // Gesamtergebnis als Text
+	Items      []RunItem  `json:"items"`                // Ergebnis je Projekt
 }
 
-// Done reports whether the run has ended.
+// Done sagt, ob der Lauf beendet ist.
 func (r Run) Done() bool { return r.Status != StatusQueued && r.Status != StatusRunning }
 
-// LogLine is one line of a run's log.
+// LogLine ist eine Zeile im Protokoll eines Laufs.
 type LogLine struct {
-	Seq   int       `json:"seq"`
-	Time  time.Time `json:"time"`
-	Level string    `json:"level"` // info, warn, error
-	Text  string    `json:"text"`
+	Seq   int       `json:"seq"`   // laufende Nummer
+	Time  time.Time `json:"time"`  // Zeitpunkt
+	Level string    `json:"level"` // info, warn oder error
+	Text  string    `json:"text"`  // Text
 }
 
-// Settings are the global settings.
+// Settings sind die allgemeinen Einstellungen.
 type Settings struct {
-	Language     string `json:"language"` // de, en
-	NotifyOn     string `json:"notifyOn"` // never, problems, always
-	WebhookURL   string `json:"webhookUrl"`
-	SMTPHost     string `json:"smtpHost"`
-	SMTPPort     int    `json:"smtpPort"`
-	SMTPUser     string `json:"smtpUser"`
-	SMTPPassword string `json:"smtpPassword,omitempty"`
-	SMTPFrom     string `json:"smtpFrom"`
-	SMTPTo       string `json:"smtpTo"`
-	StopTimeout  int    `json:"stopTimeout"` // seconds
-	KeepRuns     int    `json:"keepRuns"`
+	Language     string `json:"language"`               // de oder en
+	NotifyOn     string `json:"notifyOn"`               // never (nie), problems (bei Problemen), always (immer)
+	WebhookURL   string `json:"webhookUrl"`             // Adresse für Webhook-Meldungen
+	SMTPHost     string `json:"smtpHost"`               // Mailserver
+	SMTPPort     int    `json:"smtpPort"`               // dessen Port
+	SMTPUser     string `json:"smtpUser"`               // Benutzer
+	SMTPPassword string `json:"smtpPassword,omitempty"` // Passwort
+	SMTPFrom     string `json:"smtpFrom"`               // Absender
+	SMTPTo       string `json:"smtpTo"`                 // Empfänger, mehrere durch Komma getrennt
+	StopTimeout  int    `json:"stopTimeout"`            // Sekunden, die ein Container zum Beenden bekommt
+	KeepRuns     int    `json:"keepRuns"`               // so viele Läufe bleiben im Protokoll
 }
 
-// DefaultSettings returns the settings of a fresh installation.
+// DefaultSettings liefert die Einstellungen einer frischen Installation.
 func DefaultSettings() Settings {
 	return Settings{Language: "de", NotifyOn: "problems", SMTPPort: 587, StopTimeout: 60, KeepRuns: 200}
 }
 
-// --- snapshot content ---
+// --- Inhalt eines Snapshots ---
 
-// ManifestVersion is the format version of Manifest.
+// ManifestVersion ist die Formatnummer von Manifest. Sie steigt, wenn sich der Aufbau ändert.
 const ManifestVersion = 1
 
-// Manifest describes everything needed to rebuild a project from a snapshot.
+// Manifest beschreibt alles, was nötig ist, um ein Projekt aus einem Snapshot wieder aufzubauen.
 type Manifest struct {
-	Version    int              `json:"version"`
-	CreatedAt  time.Time        `json:"createdAt"`
-	Host       string           `json:"host"`
-	Docker     string           `json:"docker"`
-	Arch       string           `json:"arch"`
-	ProjectID  string           `json:"projectId"`
-	Project    string           `json:"project"`
-	Compose    bool             `json:"compose"`
-	Mode       string           `json:"mode"`
-	Selection  Selection        `json:"selection"`
-	Containers []Container      `json:"containers"`
-	Networks   []docker.Network `json:"networks"`
-	Volumes    []docker.Volume  `json:"volumes"`
-	Data       []Data           `json:"data"`
-	Files      []Files          `json:"files"`
-	Dumps      []Dump           `json:"dumps"`
-	Warnings   []string         `json:"warnings"`
+	Version    int              `json:"version"`    // Formatnummer
+	CreatedAt  time.Time        `json:"createdAt"`  // Zeitpunkt der Sicherung
+	Host       string           `json:"host"`       // Rechnername
+	Docker     string           `json:"docker"`     // Docker-Version
+	Arch       string           `json:"arch"`       // Prozessorart, wichtig beim Wechsel auf andere Hardware
+	ProjectID  string           `json:"projectId"`  // z. B. compose:nextcloud
+	Project    string           `json:"project"`    // Projektname
+	Compose    bool             `json:"compose"`    // Compose-Projekt (true) oder einzelner Container
+	Mode       string           `json:"mode"`       // laufen lassen, pausieren oder stoppen
+	Selection  Selection        `json:"selection"`  // was gesichert wurde
+	Containers []Container      `json:"containers"` // Container in Startreihenfolge
+	Networks   []docker.Network `json:"networks"`   // eigene Netzwerke
+	Volumes    []docker.Volume  `json:"volumes"`    // Volumes mit Treiber und Zusatzangaben
+	Data       []Data           `json:"data"`       // gesicherte Volumes und Ordner
+	Files      []Files          `json:"files"`      // gesicherte Konfigurationsdateien
+	Dumps      []Dump           `json:"dumps"`      // Datenbank-Exporte
+	Warnings   []string         `json:"warnings"`   // Hinweise, die beim Sichern auftraten
 }
 
-// Container is a saved container. Containers are listed in start order.
+// Container ist ein gesicherter Container.
 type Container struct {
-	ID         string                     `json:"id"`
-	Name       string                     `json:"name"`
-	Image      string                     `json:"image"`
-	Digest     string                     `json:"digest,omitempty"`
-	SavedImage string                     `json:"savedImage,omitempty"` // name inside the saved archive
-	Running    bool                       `json:"running"`
-	Config     json.RawMessage            `json:"config"`
-	HostConfig json.RawMessage            `json:"hostConfig"`
-	Networks   map[string]json.RawMessage `json:"networks"`
-	Mounts     []docker.MountPoint        `json:"mounts"`
+	ID         string                     `json:"id"`                   // ID zum Zeitpunkt der Sicherung
+	Name       string                     `json:"name"`                 // Name
+	Image      string                     `json:"image"`                // Image-Name
+	Digest     string                     `json:"digest,omitempty"`     // Prüfsumme des Images aus der Registry
+	SavedImage string                     `json:"savedImage,omitempty"` // Name im gesicherten Image-Archiv
+	Running    bool                       `json:"running"`              // lief er? Dann startet er nach der Wiederherstellung wieder
+	Config     json.RawMessage            `json:"config"`               // Einstellungen des Containers, unverändert
+	HostConfig json.RawMessage            `json:"hostConfig"`           // Einstellungen zum Host, unverändert
+	Networks   map[string]json.RawMessage `json:"networks"`             // Netzwerke mit Adressen
+	Mounts     []docker.MountPoint        `json:"mounts"`               // eingebundene Ordner und Volumes
 }
 
-// Data is one saved volume, folder or file at /backup/data/<Key>/content.
+// Data ist ein gesichertes Volume, ein Ordner oder eine Datei unter /backup/data/<Key>/content.
 type Data struct {
-	Key        string   `json:"key"`
-	Type       string   `json:"type"`   // volume, bind
-	Source     string   `json:"source"` // volume name or host path
-	File       bool     `json:"file"`
-	Containers []string `json:"containers"`
+	Key        string   `json:"key"`        // Ordnername im Snapshot
+	Type       string   `json:"type"`       // volume oder bind (Ordner des Hosts)
+	Source     string   `json:"source"`     // Name des Volumes oder Pfad auf dem Host
+	File       bool     `json:"file"`       // einzelne Datei statt Ordner
+	Containers []string `json:"containers"` // Container, die darauf zugreifen
 }
 
-// Files are configuration files of one folder at /backup/meta/compose/<Index>.
+// Files sind die Konfigurationsdateien eines Ordners unter /backup/meta/compose/<Index>.
 type Files struct {
-	Index int      `json:"index"`
-	Dir   string   `json:"dir"`
-	Names []string `json:"names"`
+	Index int      `json:"index"` // laufende Nummer
+	Dir   string   `json:"dir"`   // ursprünglicher Ordner
+	Names []string `json:"names"` // Dateinamen darin
 }
 
-// Dump is a database export at /backup/meta/dumps/<File>.
+// Dump ist ein Datenbank-Export unter /backup/meta/dumps/<File>.
 type Dump struct {
-	Container string `json:"container"`
-	Engine    string `json:"engine"` // mysql, postgres
-	File      string `json:"file"`
+	Container string `json:"container"` // Datenbank-Container
+	Engine    string `json:"engine"`    // mysql (auch MariaDB) oder postgres
+	File      string `json:"file"`      // Dateiname
 }
 
-// Snapshot is one entry of a target's snapshot list.
+// Snapshot ist ein Eintrag in der Snapshot-Liste eines Ziels.
 type Snapshot struct {
-	ID        string    `json:"id"`
-	Time      time.Time `json:"time"`
-	Host      string    `json:"host"`
-	ProjectID string    `json:"projectId"`
-	RunID     string    `json:"runId"`
-	JobID     string    `json:"jobId,omitempty"`
-	Safety    bool      `json:"safety"`
-	Size      int64     `json:"size"`
-	Added     int64     `json:"added"`
+	ID        string    `json:"id"`              // Kennung von restic
+	Time      time.Time `json:"time"`            // Zeitpunkt
+	Host      string    `json:"host"`            // Rechnername
+	ProjectID string    `json:"projectId"`       // Projekt
+	RunID     string    `json:"runId"`           // Lauf, in dem er entstand
+	JobID     string    `json:"jobId,omitempty"` // zugehörige Aufgabe
+	Safety    bool      `json:"safety"`          // Sicherheits-Snapshot vor einer Wiederherstellung
+	Size      int64     `json:"size"`            // Größe
+	Added     int64     `json:"added"`           // davon neu gespeichert
 }

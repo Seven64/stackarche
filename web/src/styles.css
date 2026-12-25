@@ -1,79 +1,105 @@
-/* Calm working surface: neutral planes, thin lines, small type. The accent marks
-   only the main action and where you are; green, amber and red only ever mean a state. */
+/* Gestaltung der Weboberfläche: ruhige Flächen, dünne Linien, kleine Schrift. Die Akzentfarbe zeigt nur
+   die wichtigste Aktion und wo man gerade ist. Grün, Gelb und Rot stehen immer für einen Zustand. */
+/* Farben, Schriften und Maße als Variablen, damit sie überall gleich sind. light-dark(hell, dunkel) wählt
+   nach der Einstellung des Geräts. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light dark; /* helles und dunkles Design */
 
-  --bg: light-dark(#f5f5f4, #161616);
-  --surface: light-dark(#ffffff, #1d1d1d);
-  --sunken: light-dark(#ececeb, #292929);
-  --line: light-dark(#dededc, #363636);
-  --line-strong: light-dark(#8a8a86, #7a7a7a);
-  --scrim: light-dark(rgb(20 20 20 / 0.32), rgb(0 0 0 / 0.6));
-  --ink: light-dark(#1b1b1a, #ececea);
-  --soft: light-dark(#5a5a57, #a8a8a4);
+  --bg: light-dark(#f5f5f4, #161616); /* Hintergrund */
+  --surface: light-dark(#ffffff, #1d1d1d); /* Arbeitsfläche */
+  --sunken: light-dark(#ececeb, #292929); /* vertiefte Fläche, auch beim Überfahren mit der Maus */
+  --line: light-dark(#dededc, #363636); /* dünne Linie */
+  --line-strong: light-dark(#8a8a86, #7a7a7a); /* kräftige Linie, z. B. um Eingabefelder */
+  --scrim: light-dark(rgb(20 20 20 / 0.32), rgb(0 0 0 / 0.6)); /* Abdunklung hinter Fenstern */
+  --ink: light-dark(#1b1b1a, #ececea); /* Schrift */
+  --soft: light-dark(#5a5a57, #a8a8a4); /* unauffällige Schrift */
 
-  --accent: light-dark(#0e7569, #2ab7a5);
-  --on-accent: light-dark(#ffffff, #161616);
-  --accent-hover: color-mix(in srgb, var(--accent) 86%, var(--ink));
-  --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  --accent: light-dark(#0e7569, #2ab7a5); /* Akzentfarbe */
+  --on-accent: light-dark(#ffffff, #161616); /* Schrift auf der Akzentfarbe */
+  --accent-hover: color-mix(in srgb, var(--accent) 86%, var(--ink)); /* Akzentfarbe unter der Maus */
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--surface)); /* zarter Akzent als Hintergrund */
 
+  /* Zustände: in Ordnung, Warnung, Fehler. Jeweils Schrift und zarter Hintergrund. */
   --ok: light-dark(#1d6b3c, #7cc795);
   --ok-soft: light-dark(#e6f1ea, #1d3325);
   --warn: light-dark(#7a5200, #dcb25c);
   --warn-soft: light-dark(#f7eed9, #3a2e14);
   --error: light-dark(#a8201a, #f0938a);
   --error-soft: light-dark(#f9e7e5, #43211f);
-  --system: light-dark(#77746e, #a5a199);
+  --system: light-dark(#77746e, #a5a199); /* Farbstreifen oben und Punkt vor dem Rechnernamen */
 
+  /* Schriften des Betriebssystems, es wird nichts nachgeladen. */
   --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
   --mono: 'Cascadia Mono', Consolas, ui-monospace, Menlo, monospace;
+  /* Vier Schriftgrößen. */
   --small: 12px;
   --text: 13px;
   --large: 16px;
   --huge: 24px;
 
-  --control: 28px;
-  --radius: 6px;
-  --shadow: 0 8px 32px light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.5));
-  --settle: cubic-bezier(0.2, 0.9, 0.3, 1);
+  --control: 28px; /* Höhe von Schaltflächen und Feldern */
+  --radius: 6px; /* Rundung der Ecken */
+  --shadow: 0 8px 32px light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.5)); /* Schatten schwebender Flächen */
+  --settle: cubic-bezier(0.2, 0.9, 0.3, 1); /* Verlauf der Einblendung: schnell los, sanft aus */
 }
 
+/* Abstände des Browsers entfernen und Größen einschließlich Rand rechnen. */
 * { box-sizing: border-box; margin: 0; padding: 0; }
+/* Die Seite füllt das ganze Fenster. */
 html, body, #root { height: 100%; }
+/* Grundschrift und Grundfarben. */
 body { font: 400 var(--text)/1.5 var(--font); color: var(--ink); background: var(--bg); }
+/* Eingabefelder übernehmen Schrift und Farbe der Umgebung. */
 input, textarea, select, button { font: inherit; color: inherit; }
+/* Listen ohne Punkte, Überschriften in ruhigen Größen. */
 ul, ol { list-style: none; }
 h1, h2 { font-size: var(--large); font-weight: 600; line-height: 1.4; }
 h3 { font-size: var(--small); font-weight: 400; color: var(--soft); }
+/* Fettschrift, Links, technische Namen und Zusatztexte. */
 b { font-weight: 600; }
 a { color: var(--accent); }
 code { font: var(--small)/1.5 var(--mono); overflow-wrap: anywhere; }
 small { display: block; font-size: var(--small); color: var(--soft); }
+/* Hilfsklassen für Symbole, unauffälligen und roten Text. */
 .icon { display: block; flex: none; }
 .muted { color: var(--soft); }
 .bad-text { color: var(--error); }
+/* Sichtbarer Rahmen bei Bedienung mit der Tastatur. */
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Markierter Text und Platzhalter in Feldern. */
 ::selection { background: var(--accent); color: var(--on-accent); }
 ::placeholder { color: var(--soft); opacity: 1; }
+/* Bewegung beim Einblenden: leicht von unten. */
 @keyframes settle { from { opacity: 0; transform: translateY(8px); } }
 
-/* frame: strip, title, tree, work area, status */
+/* --- Rahmen: Streifen, Kopfzeile, Menü, Arbeitsbereich, Statusleiste --- */
+/* Raster aus vier Zeilen und zwei Spalten. Das Menü ist 232 Punkte breit. */
 .shell { height: 100dvh; display: grid; grid-template: auto auto minmax(0, 1fr) auto / 232px minmax(0, 1fr); }
+/* Farbstreifen ganz oben. */
 .strip { grid-column: 1 / -1; height: 3px; background: var(--system); }
+/* Kopfzeile, das Logo und der Rechnername. */
 .titlebar { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--line); }
 .logo { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
 .host { display: flex; align-items: center; gap: 8px; font-size: var(--small); min-width: 0; }
+/* Lange Rechnernamen werden mit … gekürzt. */
 .host > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Farbiges Quadrat vor dem Rechnernamen. */
 .host > i { flex: none; width: 12px; height: 12px; border-radius: 3px; background: var(--system); }
+/* Menü links mit Gruppennamen und eingerückten Einträgen. */
 .tree { overflow-y: auto; padding: 12px 8px; border-right: 1px solid var(--line); }
 .tree b { display: block; padding: 12px 8px 4px; }
 .tree a { display: flex; align-items: center; min-height: var(--control); padding: 0 8px; border-radius: var(--radius); color: var(--soft); text-decoration: none; }
 .tree b ~ ul a { padding-left: 24px; }
+/* Eintrag unter der Maus und aktuelle Seite. */
 .tree a:hover { background: var(--sunken); }
 .tree a[aria-current] { background: var(--accent-soft); color: var(--accent); }
+/* Arbeitsbereich: scrollt für sich allein. */
 .work { overflow: auto; background: var(--surface); padding: 16px 24px 32px; }
+/* Inhalte werden höchstens 1040 Punkte breit, damit Zeilen lesbar bleiben. */
 .work > :not(dialog) { max-width: 1040px; }
+/* Gleicher Abstand zwischen allen Teilen einer Seite. */
 .work > * + :not(dialog) { margin-top: 16px; }
+/* Statusleiste unten mit laufendem Vorgang und Versionen. */
 .statusbar { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 26px; padding: 0 16px; border-top: 1px solid var(--line); font-size: var(--small); color: var(--soft); }
 .statusbar button { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 4px; margin-left: -4px; border: 0; border-radius: var(--radius); background: none; color: var(--ink); cursor: pointer; }
 .statusbar button:hover { background: var(--sunken); }
@@ -81,127 +107,172 @@ small { display: block; font-size: var(--small); color: var(--soft); }
 .statusbar a { color: inherit; }
 .statusbar p { display: flex; gap: 16px; white-space: nowrap; }
 
+/* Kopf einer Seite: Überschrift links, Schaltflächen rechts. */
 .head { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; min-height: var(--control); }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* controls */
+/* --- Bedienelemente --- */
+/* Schaltfläche in der Grundform. */
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--control); padding: 0 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color 120ms, border-color 120ms; }
 .button:hover { background: var(--sunken); }
+/* Wichtigste Aktion. */
 .button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .button.main:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+/* Gefährliche Aktion. */
 .button.danger { color: var(--error); }
 .button.danger:hover { background: var(--error-soft); }
+/* Unauffällige Aktion ohne Rahmen. */
 .button.quiet { border-color: transparent; background: none; padding: 0 8px; }
 .button.quiet:hover { background: var(--sunken); }
+/* Gesperrte Schaltfläche. */
 .button:disabled { background: var(--sunken); border-color: transparent; color: var(--soft); cursor: default; }
+/* Schaltfläche, die nur aus einem Symbol besteht. */
 .iconbutton { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--control); height: var(--control); border: 0; border-radius: var(--radius); background: none; color: var(--soft); cursor: pointer; }
 .iconbutton:hover { background: var(--sunken); color: var(--ink); }
+/* Drehender Kreisel als Zeichen für „arbeitet“. */
 .spinner { flex: none; width: 1em; height: 1em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: turn 0.8s linear infinite; }
 @keyframes turn { to { transform: rotate(1turn); } }
+/* Hinweis „Wird geladen“. */
 .loading { display: flex; align-items: center; gap: 8px; color: var(--soft); }
 
+/* Eingabefelder, Auswahllisten und mehrzeilige Felder. */
 input:not([type='checkbox'], [type='radio']), select, textarea { width: 100%; height: var(--control); padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); }
 textarea { height: auto; padding: 4px 8px; font: var(--small)/1.5 var(--mono); resize: vertical; }
+/* Feld, in dem man gerade schreibt. */
 :is(input:not([type='checkbox'], [type='radio']), select, textarea):focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+/* Auswahllisten in Überschriften und Zeilen nur so breit wie nötig. */
 .head select, .rows select { width: auto; max-width: 100%; }
+/* Beschriftung über dem Feld. */
 .field { display: grid; gap: 2px; align-content: start; }
 .field > span { font-size: var(--small); color: var(--soft); }
+/* Zwei Felder nebeneinander, zum Beispiel Server und Port. */
 .pair { display: grid; grid-template-columns: 1fr 96px; gap: 8px 16px; align-items: end; }
 .pair.even { grid-template-columns: 1fr 1fr auto; }
+/* Felder des Zeitplans, so viele nebeneinander wie hineinpassen. */
 .schedule { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 8px 16px; align-items: end; }
+/* Kontrollkästchen mit Text daneben. */
 .check { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; cursor: pointer; }
 .check.off { color: var(--soft); cursor: default; }
 .check input { width: 14px; height: 14px; margin: 3px 0 0; flex: none; accent-color: var(--accent); }
 .check span { min-width: 0; }
+/* Gruppe zusammengehöriger Auswahlmöglichkeiten. */
 .choice { border: 0; min-width: 0; }
 .choice legend { font-size: var(--small); color: var(--soft); padding-bottom: 2px; }
+/* Eingerückte Unterauswahl. */
 .nested { padding-left: 22px; }
+/* Zahlenfelder der Aufbewahrung. */
 .keep > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px 16px; padding-bottom: 4px; }
 .keep .muted { font-size: var(--small); }
+/* Vorlagen wie „Alles“ und „Nur Daten“, die passende ist hervorgehoben. */
 .presets { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 4px; }
 .presets button { min-height: var(--control); padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
 .presets button:hover { background: var(--sunken); }
 .presets button[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
-/* overview */
+/* --- Übersicht --- */
+/* Großer Satz ganz oben, zum Beispiel „5 von 8 Projekten sind gesichert“. */
 .lead { font-size: var(--huge); font-weight: 600; line-height: 1.3; text-wrap: balance; }
 .lead + p { margin-top: 4px; }
+/* Tabelle der Projekte. */
 .table { width: 100%; border-collapse: collapse; border-block: 1px solid var(--line); }
 .table th { padding: 4px 8px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: var(--small); font-weight: 600; text-align: left; white-space: nowrap; }
 .table td { padding: 5px 8px; border-top: 1px solid var(--line); }
+/* Die ganze Zeile ist anklickbar: Der Link wird unsichtbar über die Zeile gespannt. */
 .table tbody tr { position: relative; }
 .table tbody tr:hover { background: var(--sunken); }
 .table tbody a { color: inherit; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
 .table tbody a::after { content: ''; position: absolute; inset: 0; }
+/* Zahlen rechtsbündig und in gleich breiten Ziffern. */
 .table .number { text-align: right; }
 .table td.number { font: var(--small)/1.5 var(--mono); }
+/* Zustand eines Projekts mit passender Farbe. */
 .state { display: inline-flex; vertical-align: bottom; align-items: center; gap: 6px; white-space: nowrap; color: var(--soft); }
 .state.fresh { color: var(--ok); }
 .state.old { color: var(--warn); }
 .state.none { color: var(--error); }
 
+/* Kasten für einen laufenden Vorgang. */
 .live { display: grid; gap: 4px; width: 100%; padding: 8px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); text-align: left; cursor: pointer; }
 .live:hover { background: var(--bg); }
+/* Fortschrittsbalken. */
 .progress { display: grid; gap: 4px; font-size: var(--small); color: var(--soft); }
 .bar { height: 4px; border-radius: 2px; background: var(--sunken); overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); transition: width 0.4s; }
+/* Fortschritt unbekannt: Ein Stück läuft hin und her. */
 .bar.unknown i { width: 25%; animation: slide 1.8s ease-in-out infinite alternate; }
 @keyframes slide { to { margin-left: 75%; } }
+/* Zwei Spalten, auf schmalen Bildschirmen untereinander. */
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 24px 32px; padding-top: 8px; }
 .columns h2 { font-size: var(--small); font-weight: 400; color: var(--soft); padding-bottom: 4px; }
 .columns .button { white-space: normal; text-align: left; margin-left: -8px; }
+/* Starthilfe „Wohin sollen die Backups?“. */
 .welcome { display: grid; gap: 16px; max-width: 560px; padding: 16px 0; }
 .welcome h2 { font-size: var(--huge); }
 .welcome a { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius); color: var(--ink); text-decoration: none; }
 .welcome a:hover { background: var(--bg); }
 .welcome a + a { margin-top: 8px; }
 
-/* lists */
+/* --- Listen --- */
+/* Einfache Zeilen mit Text links und Zusatz rechts. */
 .rows > li { display: flex; flex-wrap: wrap; gap: 2px 16px; justify-content: space-between; align-items: center; min-height: 36px; padding: 3px 0; border-top: 1px solid var(--line); }
 .rows > li:last-child { border-bottom: 1px solid var(--line); }
 .rows > li > span:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .rows small { display: inline; }
+/* Große Liste für Projekte, Aufgaben und Ziele. */
 .list { border-top: 1px solid var(--line); }
 .list > li { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; padding: 8px; border-bottom: 1px solid var(--line); }
+/* Hervorgehobener Eintrag, wenn man von der Übersicht kommt. */
 .list > li.marked { background: var(--accent-soft); }
+/* Hauptteil eines Eintrags nimmt den freien Platz ein. */
 .list > li > details:not(.menu), .grow { flex: 1 1 320px; min-width: 0; }
+/* Aufklappbare Teile: eigener Pfeil statt des Zeichens vom Browser. */
 .list summary, .more summary, .picks summary { cursor: pointer; }
 .list > li > details:not(.menu) > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; min-height: var(--control); list-style: none; }
 .list > li > details:not(.menu) > summary::before { content: ''; flex: none; width: 6px; height: 6px; margin: 0 -4px 0 2px; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+/* Pfeil zeigt aufgeklappt nach unten. */
 .list > li > details[open]:not(.menu) > summary::before { transform: rotate(45deg); }
 .list summary > span:not(.state) { color: var(--soft); }
+/* Inhalt eines aufgeklappten Projekts. */
 .inside { display: grid; gap: 4px; padding: 8px 0 4px 20px; }
 .inside .rows + h3 { margin-top: 8px; }
+/* Angaben nebeneinander, zum Beispiel Zeitplan und Ziel. */
 .facts { display: flex; flex-wrap: wrap; gap: 0 16px; align-items: center; color: var(--soft); }
+/* Menü „Mehr“, das über dem Inhalt schwebt. */
 .menu { position: relative; }
 .menu summary { list-style: none; }
 .menu summary::-webkit-details-marker, .list summary::-webkit-details-marker { display: none; }
 .menu > div { position: absolute; right: 0; top: calc(100% + 4px); z-index: 2; display: grid; min-width: 176px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); animation: settle 200ms var(--settle); }
 .menu > div .button { justify-content: flex-start; }
+/* Snapshots nach Projekt und Einträge im Protokoll. */
 .group h2 { font-size: var(--text); padding-bottom: 4px; }
 .runs > li { display: block; padding: 0; }
 .runs button { width: 100%; min-height: 36px; display: flex; flex-wrap: wrap; gap: 2px 16px; justify-content: space-between; align-items: center; padding: 3px 8px; border: 0; background: none; text-align: left; cursor: pointer; }
 .runs button:hover { background: var(--sunken); }
 .runs .progress { padding: 0 8px 8px; }
+/* Etikett für den Zustand eines Laufs, farbig je Ergebnis. */
 .badge { display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: 22px; padding: 0 8px 0 6px; border-radius: var(--radius); font-size: var(--small); font-weight: 600; background: var(--sunken); color: var(--ink); white-space: nowrap; }
 .badge.success { background: var(--ok-soft); color: var(--ok); }
 .badge.warning { background: var(--warn-soft); color: var(--warn); }
 .badge.failed { background: var(--error-soft); color: var(--error); }
+/* Erklärung, wenn noch nichts da ist. */
 .empty { display: grid; justify-items: start; gap: 8px; padding: 16px 0; max-width: 560px; }
 .empty h2 { font-size: var(--huge); }
 
+/* Hinweiskästen: neutral, Warnung, Fehler, Erfolg. */
 .note { padding: 8px 12px; border-radius: var(--radius); background: var(--sunken); overflow-wrap: anywhere; white-space: pre-line; }
 .note.warn { background: var(--warn-soft); color: var(--warn); }
 .note.bad { background: var(--error-soft); color: var(--error); }
 .note.good { background: var(--ok-soft); color: var(--ok); }
 
+/* Formulare der Einstellungen. */
 .panel { display: grid; gap: 16px; }
 .work > .panel { max-width: 460px; }
 .panel h2:not(:first-child), .work > .panel + .panel { padding-top: 8px; }
 .panel > .button { justify-self: start; }
 .about { font-size: var(--small); }
 
-/* first start and login */
+/* --- Ersteinrichtung und Anmeldung --- */
+/* Schmales Formular in der Mitte des Bildschirms, mit etwas höheren Feldern. */
 .entry { min-height: 100dvh; display: grid; align-content: center; justify-content: center; grid-template-columns: min(100%, 360px); gap: 32px; padding: 16px; --control: 32px; }
 .entry .logo { font-size: 22px; }
 .entry-top { display: flex; align-items: center; justify-content: space-between; margin-right: -8px; }
@@ -209,38 +280,50 @@ textarea { height: auto; padding: 4px 8px; font: var(--small)/1.5 var(--mono); r
 .entry .panel h1 + p { margin-top: -16px; color: var(--soft); }
 .entry .panel > .button { justify-self: end; }
 
-/* dialogs */
+/* --- Fenster --- */
+/* Fenster in der Mitte, nie größer als der Bildschirm. */
 dialog { position: fixed; inset: 0; margin: auto; width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); overflow: hidden; }
+/* Breite Ausführung für Protokoll und Wiederherstellung. */
 dialog.wide { width: min(760px, calc(100vw - 24px)); }
+/* Geöffnetes Fenster: Kopf und Schaltflächen bleiben stehen, nur der Inhalt scrollt. */
 dialog[open] { display: flex; flex-direction: column; animation: settle 260ms var(--settle); }
 dialog > form { display: flex; flex-direction: column; min-height: 0; }
+/* Abdunklung hinter dem Fenster. */
 dialog::backdrop { background: var(--scrim); }
+/* Kopf, Inhalt und Leiste mit den Schaltflächen. */
 dialog header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 16px 8px 24px; }
 dialog .body { display: grid; gap: 16px; padding: 4px 24px 16px; overflow-y: auto; min-height: 0; grid-template-columns: minmax(0, 1fr); }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 8px 24px 20px; }
+/* Projektauswahl in einer Aufgabe. */
 .picks { border-bottom: 1px solid var(--line); }
 .picks > li { border-top: 1px solid var(--line); padding: 2px 0; }
 .picks details { padding: 0 0 8px 22px; }
 .picks summary, .more summary { color: var(--soft); }
 .picks summary:hover, .more summary:hover { color: var(--ink); }
 .picks summary { font-size: var(--small); }
+/* Aufklappbare Zusatzangaben. */
 .more > :not(summary) { margin-top: 8px; }
 .more summary b { color: var(--ink); }
+/* Ergebnisse je Projekt in einem Lauf. */
 .items li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 4px 0; }
 .items small { flex-basis: 100%; }
+/* Protokollzeilen: Uhrzeit links, Text rechts, Warnungen und Fehler farbig. */
 .log { font: var(--small)/1.6 var(--mono); background: var(--sunken); border-radius: var(--radius); padding: 8px 12px; max-height: 320px; overflow: auto; }
 .log li { display: grid; grid-template-columns: 72px 1fr; gap: 8px; }
 .log span { overflow-wrap: anywhere; white-space: pre-wrap; }
 .log time { color: var(--soft); }
 .log .warn span { color: var(--warn); }
 .log .error span { color: var(--error); }
+/* Zwischenüberschrift näher an den Inhalt rücken. */
 .body h3 { margin-bottom: -12px; }
+/* Tabelle der Vorschau. Überschriebenes ist gelb, Unmögliches rot. */
 .preview { width: 100%; border-collapse: collapse; border-bottom: 1px solid var(--line); }
 .preview td { padding: 5px 16px 5px 0; border-top: 1px solid var(--line); vertical-align: top; }
 .preview td:first-child { color: var(--soft); white-space: nowrap; }
 .preview td:last-child { padding-right: 0; text-align: right; white-space: nowrap; }
 .preview .overwrite td:last-child, .preview .replace td:last-child { color: var(--warn); }
 .preview .blocked td { color: var(--error); }
+/* Pfad beim Durchsuchen eines Snapshots, die Ordner sind durch / getrennt. */
 .crumbs { display: flex; flex-wrap: wrap; margin-left: -4px; }
 .crumbs button, .folder { border: 0; background: none; cursor: pointer; padding: 2px 4px; border-radius: var(--radius); text-align: left; overflow-wrap: anywhere; }
 .crumbs button { color: var(--soft); }
@@ -249,11 +332,13 @@ dialog .body { display: grid; gap: 16px; padding: 4px 24px 16px; overflow-y: aut
 .folder { font-weight: 600; margin-left: -4px; }
 .crumbs button:hover, .folder:hover { background: var(--sunken); }
 
+/* Kurze Meldungen unten rechts. */
 .toasts { position: fixed; inset: auto 16px 40px auto; z-index: 10; max-width: min(380px, calc(100vw - 32px)); }
 .toasts p { display: flex; gap: 8px; align-items: center; padding: 8px 8px 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); animation: settle 260ms var(--settle); }
 .toasts p > .icon { color: var(--ok); }
 .toasts p.bad > .icon { color: var(--error); }
 
+/* Schmale Bildschirme wie Handys: Das Menü wandert nach oben, und alles ist größer zum Antippen. */
 @media (max-width: 800px) {
   :root { --control: 36px; --text: 14px; }
   .shell { grid-template: auto auto auto minmax(0, 1fr) auto / minmax(0, 1fr); }
@@ -269,6 +354,7 @@ dialog .body { display: grid; gap: 16px; padding: 4px 24px 16px; overflow-y: aut
   dialog header { padding-left: 16px; }
   dialog .body, .actions { padding-inline: 16px; }
 }
+/* Wer im Gerät Bewegungen abgeschaltet hat, bekommt keine. */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 }

@@ -15,6 +15,8 @@
 | `web` | interface (React, TypeScript), embedded into the program |
 | `e2e` | tests with real containers, `e2e/ui` for the interface |
 
+What each part of the code does: [the code explained](CODE.md).
+
 - The main container has no NAS folder mounted. Reading and writing is done by short-lived helper containers from the same image, with read-only mounts while
   backing up.
 - Passwords reach the helper container as a file, not as an environment variable. In the database they are encrypted with AES-GCM, the key is next to it in

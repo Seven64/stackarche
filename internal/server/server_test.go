@@ -1,33 +1,39 @@
+// Tests für Anmeldung, Schutz und Eingabeprüfung des Webservers.
 package server
 
+// httptest spielt Browser und Docker nach.
 import (
-	"context"
-	"io"
-	"net/http"
-	"net/http/httptest"
-	"strings"
-	"testing"
-	"testing/fstest"
-	"time"
+	"context"           // Abbruch und Fristen weitergeben
+	"io"                // Datenströme
+	"net/http"          // Webserver und Anfragen
+	"net/http/httptest" // Webserver für Tests
+	"strings"           // Texte durchsuchen und zerlegen
+	"testing"           // Testwerkzeug von Go
+	"testing/fstest"    // nachgemachtes Dateisystem
+	"time"              // Uhrzeit und Dauer
 
-	"github.com/Seven64/stackarche/internal/docker"
-	"github.com/Seven64/stackarche/internal/engine"
-	"github.com/Seven64/stackarche/internal/model"
-	"github.com/Seven64/stackarche/internal/store"
+	"github.com/Seven64/stackarche/internal/docker" // Zugang zu Docker
+	"github.com/Seven64/stackarche/internal/engine" // Sichern und Wiederherstellen
+	"github.com/Seven64/stackarche/internal/model"  // gemeinsame Datentypen
+	"github.com/Seven64/stackarche/internal/store"  // Datenbank
 )
 
+// client ist ein nachgemachter Browser, der sich das Cookie merkt.
 type client struct {
-	t      *testing.T
-	s      *Server
-	h      http.Handler
-	cookie *http.Cookie
+	t      *testing.T   // laufender Test
+	s      *Server      // Server
+	h      http.Handler // dessen Adressen
+	cookie *http.Cookie // Anmeldung
 }
 
+// start baut einen vollständigen Server mit leerer Datenbank auf.
 func start(t *testing.T) *client {
 	t.Helper()
 	t.Setenv("STACKARCHE_IMAGE", "test")
+	// Nachgemachtes Docker: kennt den Rechner „nas“ und keine Container.
 	d := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Api-Version", "1.45")
+		// Auskunft über den Rechner, leere Containerliste, sonst „nicht gefunden“.
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/info"):
 			w.Write([]byte(`{"Name":"nas"}`))
@@ -43,6 +49,7 @@ func start(t *testing.T) *client {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Datenbank in einem vorübergehenden Ordner.
 	db, err := store.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -53,9 +60,11 @@ func start(t *testing.T) *client {
 		t.Fatal(err)
 	}
 	s := New(e, db, "test", false)
+	// Als Weboberfläche genügt eine fast leere Seite.
 	return &client{t: t, s: s, h: s.Handler(fstest.MapFS{"index.html": {Data: []byte("<html>")}})}
 }
 
+// do schickt eine Anfrage und merkt sich ein neues Cookie.
 func (c *client) do(method, path, body string) (int, string) {
 	c.t.Helper()
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -74,6 +83,7 @@ func (c *client) do(method, path, body string) (int, string) {
 	return w.Code, string(b)
 }
 
+// want schickt eine Anfrage und verlangt einen bestimmten Status.
 func (c *client) want(code int, method, path, body string) string {
 	c.t.Helper()
 	got, out := c.do(method, path, body)
@@ -83,8 +93,10 @@ func (c *client) want(code int, method, path, body string) string {
 	return out
 }
 
+// Anmeldedaten für die Tests.
 const setupBody = `{"user":"admin","password":"langes-passwort"}`
 
+// Ohne Anmeldung darf keine dieser Adressen etwas herausgeben.
 func TestEverythingNeedsLogin(t *testing.T) {
 	c := start(t)
 	for _, p := range []string{"GET /api/projects", "GET /api/jobs", "GET /api/targets", "GET /api/runs", "GET /api/settings",
@@ -94,10 +106,12 @@ func TestEverythingNeedsLogin(t *testing.T) {
 	}
 }
 
+// Einrichtung klappt genau einmal, danach funktionieren An- und Abmelden.
 func TestSetupOnlyOnceAndLoginWorks(t *testing.T) {
 	c := start(t)
 	c.want(400, "POST", "/api/setup", `{"user":"admin","password":"kurz"}`)
 	c.want(200, "POST", "/api/setup", setupBody)
+	// Das Cookie muss vor Skripten und fremden Seiten geschützt sein.
 	if c.cookie == nil || !c.cookie.HttpOnly || c.cookie.SameSite != http.SameSiteStrictMode {
 		t.Fatalf("cookie %+v", c.cookie)
 	}
@@ -109,12 +123,14 @@ func TestSetupOnlyOnceAndLoginWorks(t *testing.T) {
 	c.want(200, "GET", "/api/projects", "")
 }
 
+// Nach Ablauf der Frist ist keine Einrichtung mehr möglich.
 func TestSetupWindowCloses(t *testing.T) {
 	c := start(t)
 	c.s.started = time.Now().Add(-time.Hour)
 	c.want(403, "POST", "/api/setup", setupBody)
 }
 
+// Nach fünf falschen Passwörtern wird auch das richtige vorerst abgelehnt.
 func TestGuessingIsLimited(t *testing.T) {
 	c := start(t)
 	c.want(200, "POST", "/api/setup", setupBody)
@@ -124,6 +140,7 @@ func TestGuessingIsLimited(t *testing.T) {
 	c.want(429, "POST", "/api/login", setupBody)
 }
 
+// Ohne die eigene Kopfzeile werden Anfragen abgewiesen.
 func TestForeignSitesCannotPost(t *testing.T) {
 	c := start(t)
 	r := httptest.NewRequest("POST", "/api/setup", strings.NewReader(setupBody))
@@ -134,6 +151,7 @@ func TestForeignSitesCannotPost(t *testing.T) {
 	}
 }
 
+// Geheimnisse dürfen nie zum Browser gelangen.
 func TestSecretsNeverLeaveTheServer(t *testing.T) {
 	c := start(t)
 	c.want(200, "POST", "/api/setup", setupBody)
@@ -146,6 +164,7 @@ func TestSecretsNeverLeaveTheServer(t *testing.T) {
 			t.Errorf("%s leaks a secret: %s", p, out)
 		}
 	}
+	// Leeres Feld behält das Mail-Passwort, ein neuer Mailserver bekommt es nicht.
 	c.want(200, "PUT", "/api/settings", `{"language":"de","smtpHost":"m"}`)
 	if set, _ := c.s.S.GetSettings(); set.SMTPPassword != "geheim4" {
 		t.Error("an empty password field must keep the saved one")
@@ -154,30 +173,37 @@ func TestSecretsNeverLeaveTheServer(t *testing.T) {
 	if set, _ := c.s.S.GetSettings(); set.SMTPPassword != "" {
 		t.Error("a new server must not receive the old password")
 	}
+	// Notfallblatt nur mit richtigem Passwort. Es enthält das Backup-Passwort und sonst keine Geheimnisse.
 	c.want(403, "POST", "/api/targets/t1/emergency", `{"password":"falsch"}`)
 	if out := c.want(200, "POST", "/api/targets/t1/emergency", `{"password":"langes-passwort"}`); !strings.Contains(out, "geheim3") || strings.Contains(out, "geheim1") {
 		t.Error("the sheet needs the backup password and nothing else")
 	}
 }
 
+// Unsinnige oder gefährliche Eingaben werden abgelehnt.
 func TestInputIsChecked(t *testing.T) {
 	c := start(t)
 	c.want(200, "POST", "/api/setup", setupBody)
 	if err := c.s.S.Put(store.Targets, "t1", model.Target{ID: "t1", Name: "NAS", Type: "local"}); err != nil {
 		t.Fatal(err)
 	}
+	// job baut eine gültige Aufgabe, an die sich eine Änderung anhängen lässt.
 	job := func(change string) string {
 		return `{"name":"x","mode":"stop","targets":["t1"],"projects":[{"id":"compose:a","selection":{"data":true}}]` + change + `}`
 	}
+	// Falscher Zeitplan, falsche Betriebsart, keine Projekte, keine Ziele.
 	c.want(400, "POST", "/api/jobs", job(`,"cron":"99 * * * *"`))
 	c.want(400, "POST", "/api/jobs", job(`,"mode":"x"`))
 	c.want(400, "POST", "/api/jobs", job(`,"projects":[]`))
 	c.want(400, "POST", "/api/jobs", job(`,"targets":[]`))
+	// Eine gültige Aufgabe bekommt einen nächsten Start.
 	c.want(200, "POST", "/api/jobs", job(`,"enabled":true,"cron":"0 3 * * *"`))
 	if out := c.want(200, "GET", "/api/jobs", ""); !strings.Contains(out, `"nextRun":"`) {
 		t.Errorf("next run missing: %s", out)
 	}
+	// Ziel wird noch benutzt.
 	c.want(400, "DELETE", "/api/targets/t1", "")
+	// Eingeschmuggelte Optionen und Pfade außerhalb des Backups.
 	c.want(400, "GET", "/api/targets/t1/snapshots/--help/browse?path=/backup", "")
 	c.want(400, "GET", "/api/targets/t1/snapshots/aaaaaaaa/browse?path=/etc", "")
 	c.want(400, "GET", "/api/targets/t1/snapshots/aaaaaaaa/download?path=/backup/../etc/passwd", "")

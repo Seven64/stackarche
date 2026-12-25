@@ -1,16 +1,19 @@
+// Tests für die Datenbank.
 package store
 
+// Benutzte Pakete.
 import (
-	"bytes"
-	"os"
-	"path/filepath"
-	"strconv"
-	"testing"
-	"time"
+	"bytes"         // Daten im Arbeitsspeicher
+	"os"            // Dateien, Umgebung, Programmende
+	"path/filepath" // Pfade des Betriebssystems
+	"strconv"       // Zahlen und Texte umwandeln
+	"testing"       // Testwerkzeug von Go
+	"time"          // Uhrzeit und Dauer
 
-	"github.com/Seven64/stackarche/internal/model"
+	"github.com/Seven64/stackarche/internal/model" // gemeinsame Datentypen
 )
 
+// open öffnet eine Datenbank und schließt sie am Ende des Tests.
 func open(t *testing.T, dir string) *Store {
 	t.Helper()
 	s, err := Open(dir)
@@ -21,6 +24,7 @@ func open(t *testing.T, dir string) *Store {
 	return s
 }
 
+// Geheimnisse stehen nicht im Klartext in der Datei und sind nach erneutem Öffnen lesbar.
 func TestSecretsAreEncryptedAndSurviveReopen(t *testing.T) {
 	dir := t.TempDir()
 	s := open(t, dir)
@@ -28,6 +32,7 @@ func TestSecretsAreEncryptedAndSurviveReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Close()
+	// Auch die Nebendateien von SQLite durchsuchen.
 	files, _ := filepath.Glob(filepath.Join(dir, "stackarche.db*"))
 	if len(files) == 0 {
 		t.Fatal("no database written")
@@ -44,6 +49,7 @@ func TestSecretsAreEncryptedAndSurviveReopen(t *testing.T) {
 	}
 }
 
+// Ein Eintrag, den jemand in der Datenbank verschiebt, lässt sich nicht mehr entschlüsseln.
 func TestEntryCannotBeMovedToAnotherKey(t *testing.T) {
 	s := open(t, t.TempDir())
 	if err := s.Put(Settings, "a", "x"); err != nil {
@@ -58,8 +64,10 @@ func TestEntryCannotBeMovedToAnotherKey(t *testing.T) {
 	}
 }
 
+// Läufe kommen neueste zuerst, und beim Aufräumen verschwinden alte samt Protokoll.
 func TestRunsNewestFirstAndPruned(t *testing.T) {
 	s := open(t, t.TempDir())
+	// Fünf Läufe mit je einer Protokollzeile anlegen.
 	for i := range 5 {
 		id := strconv.Itoa(i)
 		if err := s.SaveRun(model.Run{ID: id, CreatedAt: time.Unix(int64(i), 0)}); err != nil {
@@ -69,6 +77,7 @@ func TestRunsNewestFirstAndPruned(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Nur die neuesten zwei behalten und nachsehen.
 	if err := s.PruneRuns(2); err != nil {
 		t.Fatal(err)
 	}

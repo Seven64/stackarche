@@ -1,2 +1,4 @@
+# Textdateien immer mit Zeilenenden wie unter Linux speichern.
 * text=auto eol=lf
+# Bilder nie als Text behandeln.
 *.png binary

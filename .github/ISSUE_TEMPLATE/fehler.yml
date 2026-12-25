@@ -1,10 +1,14 @@
+# Formular für Fehlermeldungen: Name, Beschreibung und automatisches Etikett.
 name: Fehler melden
 description: Etwas funktioniert nicht wie beschrieben
 labels: [bug]
+# Die Felder des Formulars. required: true bedeutet Pflichtfeld.
 body:
+  # Hinweis zum Datenschutz.
   - type: markdown
     attributes:
       value: Bitte keine Passwörter eintragen und Namen oder Pfade ersetzen, die nicht öffentlich werden sollen, auch in Bildschirmfotos.
+  # Beschreibung des Fehlers.
   - type: textarea
     id: problem
     attributes:
@@ -12,6 +16,7 @@ body:
       description: Was hast du erwartet, was ist stattdessen passiert? Meldungstext bitte wörtlich.
     validations:
       required: true
+  # Schritte zum Nachstellen.
   - type: textarea
     id: schritte
     attributes:
@@ -21,6 +26,7 @@ body:
         2. …
     validations:
       required: true
+  # Version von StackArche.
   - type: input
     id: version
     attributes:
@@ -29,6 +35,7 @@ body:
       placeholder: "0.1.0"
     validations:
       required: true
+  # Angaben zum Gerät.
   - type: input
     id: system
     attributes:
@@ -36,10 +43,12 @@ body:
       placeholder: QNAP-Modell, Version von QTS oder QuTS hero, Version von Container Station
     validations:
       required: true
+  # Betroffener Bereich zum Auswählen.
   - type: dropdown
     id: bereich
     attributes:
       label: Bereich
+      # Auswahlmöglichkeiten.
       options:
         - Installation und Aktualisierung
         - Backup-Ziel
@@ -50,6 +59,7 @@ body:
         - Oberfläche
     validations:
       required: true
+  # Protokoll, freiwillig.
   - type: textarea
     id: protokoll
     attributes:

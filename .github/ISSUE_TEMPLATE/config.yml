@@ -1,4 +1,6 @@
+# Auswahl unter „New issue“: leere Meldungen sind aus, damit die Formulare benutzt werden.
 blank_issues_enabled: false
+# Zusätzliche Verweise neben den Formularen.
 contact_links:
   - name: Sicherheitslücke melden
     url: https://github.com/Seven64/stackarche/security/advisories/new

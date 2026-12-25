@@ -1,84 +1,97 @@
 package engine
 
+// Benutzte Pakete.
 import (
-	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"path"
-	"slices"
-	"strings"
-	"time"
+	"context"       // Abbruch und Fristen weitergeben
+	"encoding/json" // JSON lesen und schreiben
+	"errors"        // Fehler erkennen und verbinden
+	"fmt"           // Texte zusammensetzen
+	"path"          // Pfade mit /
+	"slices"        // Hilfen für Listen
+	"strings"       // Texte durchsuchen und zerlegen
+	"time"          // Uhrzeit und Dauer
 
-	"github.com/Seven64/stackarche/internal/docker"
-	"github.com/Seven64/stackarche/internal/model"
-	"github.com/Seven64/stackarche/internal/store"
+	"github.com/Seven64/stackarche/internal/docker" // Zugang zu Docker
+	"github.com/Seven64/stackarche/internal/model"  // gemeinsame Datentypen
+	"github.com/Seven64/stackarche/internal/store"  // Datenbank
 )
 
 const (
-	oldMark     = "-sa-old-"
-	bucketUndo  = "undo"
-	imageFolder = "/backup/meta/images"
+	oldMark     = "-sa-old-"            // Zusatz im Namen beiseitegelegter Container
+	bucketUndo  = "undo"                // Schublade für Rückgängig-Notizen
+	imageFolder = "/backup/meta/images" // Ort der Images im Snapshot
 )
 
-// PreviewItem is one change a restore would make.
+// PreviewItem ist eine Änderung, die eine Wiederherstellung vornehmen würde.
 type PreviewItem struct {
-	Kind   string `json:"kind"`   // container, volume, folder, file, network, image, config, database
-	Name   string `json:"name"`   // what is created or changed
-	Action string `json:"action"` // create, replace, overwrite, keep, blocked
-	Note   string `json:"note,omitempty"`
+	Kind   string `json:"kind"`           // container, volume, folder, file, network, image, config oder database
+	Name   string `json:"name"`           // was angelegt oder geändert wird
+	Action string `json:"action"`         // create (neu), replace (ersetzen), overwrite (überschreiben), keep (bleibt), blocked (nicht möglich)
+	Note   string `json:"note,omitempty"` // Zusatzhinweis
 }
 
-// Preview shows what a restore would do.
+// Preview zeigt, was eine Wiederherstellung tun würde.
 type Preview struct {
-	Project  string         `json:"project"`
-	Manifest model.Manifest `json:"manifest"`
-	Items    []PreviewItem  `json:"items"`
-	Warnings []string       `json:"warnings"`
-	Blocked  bool           `json:"blocked"`
+	Project  string         `json:"project"`  // Projekt
+	Manifest model.Manifest `json:"manifest"` // Beschreibung aus dem Snapshot
+	Items    []PreviewItem  `json:"items"`    // einzelne Änderungen
+	Warnings []string       `json:"warnings"` // Hinweise
+	Blocked  bool           `json:"blocked"`  // true: so nicht möglich
 }
 
-// prepare loads a snapshot's manifest and translates it.
+// prepare lädt die Beschreibung eines Snapshots und macht einen Plan daraus.
 func (e *Engine) prepare(ctx context.Context, target model.Target, req *RestoreRequest) (model.Manifest, restorePlan, []string, error) {
 	var warnings []string
+	// Neuen Namen prüfen: nur Zeichen, die Docker erlaubt.
 	if req.NewName != "" && !validName.MatchString(req.NewName) {
 		return model.Manifest{}, restorePlan{}, nil, e.errorf("Der neue Name darf nur Kleinbuchstaben, Ziffern, - und _ enthalten", "The new name may only contain lower-case letters, digits, - and _")
 	}
+	// Beschreibung aus dem Snapshot lesen.
 	m, err := e.Manifest(ctx, target, req.Snapshot)
 	if err != nil {
 		return m, restorePlan{}, nil, err
 	}
+	// Gleicher Name wäre kein „daneben“.
 	if req.NewName == m.Project {
 		return m, restorePlan{}, nil, e.errorf("Der neue Name ist derselbe wie der alte", "The new name is the same as the old one")
 	}
+	// Images können nur zurückkommen, wenn sie gesichert wurden.
 	if req.Images && !m.Selection.Images {
 		req.Images = false
 	}
+	// Images einer anderen Prozessorart laufen hier nicht und werden neu heruntergeladen.
 	if req.Images && m.Arch != "" && m.Arch != e.info.Architecture {
 		req.Images = false
 		warnings = append(warnings, fmt.Sprintf(e.T(
 			"Das Backup stammt von einer anderen Prozessorart (%s statt %s). Die Images werden neu heruntergeladen, Änderungen im Container gehen dabei verloren.",
 			"The backup is from another processor type (%s instead of %s). Images are downloaded again; changes inside containers are lost."), m.Arch, e.info.Architecture))
 	}
+	// Ohne gesicherte Daten gibt es keine zurückzuschreiben.
 	if req.Data && len(m.Data) == 0 {
 		req.Data = false
 	}
+	// Namen und Pfade übersetzen.
 	plan, err := makePlan(m, *req)
 	return m, plan, warnings, err
 }
 
-// Preview checks a restore without changing anything.
+// Preview prüft eine Wiederherstellung, ohne etwas zu verändern.
 func (e *Engine) Preview(ctx context.Context, target model.Target, req RestoreRequest) (Preview, error) {
 	m, plan, warnings, err := e.prepare(ctx, target, &req)
 	if err != nil {
 		return Preview{}, err
 	}
+	// Leeres Ergebnis vorbereiten. Hinweise aus dem Snapshot kommen dazu.
 	out := Preview{Project: plan.project, Manifest: m, Warnings: append(warnings, m.Warnings...), Items: []PreviewItem{}}
+	// add trägt eine Änderung ein und merkt sich, ob etwas unmöglich ist.
 	add := func(kind, name, action, note string) {
 		out.Items = append(out.Items, PreviewItem{kind, name, action, note})
 		out.Blocked = out.Blocked || action == "blocked"
 	}
+	// folder prüft einen Ordner: Gibt es ihn, wird er überschrieben. Fehlt er, wird er angelegt, sofern das
+	// Laufwerk da ist.
 	folder := func(kind, p string) error {
+		// Gibt es den Ordner schon?
 		_, exists, err := e.probe(ctx, p)
 		if err != nil {
 			return err
@@ -87,6 +100,7 @@ func (e *Engine) Preview(ctx context.Context, target model.Target, req RestoreRe
 			add(kind, p, "overwrite", "")
 			return nil
 		}
+		// Er fehlt. Ist wenigstens sein Laufwerk da? Nur dann lässt er sich anlegen.
 		root, ok, err := e.volumeRoot(ctx, p)
 		if err != nil {
 			return err
@@ -98,6 +112,7 @@ func (e *Engine) Preview(ctx context.Context, target model.Target, req RestoreRe
 		add(kind, p, "create", "")
 		return nil
 	}
+	// Container: neu anlegen oder vorhandene ersetzen.
 	if req.Containers {
 		for _, c := range plan.containers {
 			action := "create"
@@ -108,6 +123,7 @@ func (e *Engine) Preview(ctx context.Context, target model.Target, req RestoreRe
 			}
 			add("container", c.Name, action, c.Image)
 		}
+		// Vorhandene Netzwerke bleiben.
 		for _, n := range plan.networks {
 			action := "create"
 			if _, err := e.D.InspectNetwork(ctx, n.Name); err == nil {
@@ -116,6 +132,7 @@ func (e *Engine) Preview(ctx context.Context, target model.Target, req RestoreRe
 			add("network", n.Name, action, "")
 		}
 	}
+	// Images aus dem Backup.
 	if req.Images {
 		for _, c := range plan.containers {
 			if c.SavedImage != "" {
@@ -123,8 +140,10 @@ func (e *Engine) Preview(ctx context.Context, target model.Target, req RestoreRe
 			}
 		}
 	}
+	// Volumes und Ordner.
 	if req.Data {
 		for _, d := range plan.data {
+			// Volume: überschreiben, wenn es schon da ist, sonst anlegen.
 			if d.Type == "volume" {
 				action := "create"
 				if _, err := e.D.InspectVolume(ctx, d.Dest); err == nil {
@@ -133,6 +152,7 @@ func (e *Engine) Preview(ctx context.Context, target model.Target, req RestoreRe
 				add("volume", d.Dest, action, "")
 				continue
 			}
+			// Ordner oder einzelne Datei.
 			kind := "folder"
 			if d.File {
 				kind = "file"
@@ -143,7 +163,7 @@ func (e *Engine) Preview(ctx context.Context, target model.Target, req RestoreRe
 		}
 	}
 	if req.Containers {
-		// Folders that containers need although they are not in the backup.
+		// Ordner, die Container brauchen, obwohl sie nicht im Backup sind.
 		for _, p := range plan.missingFolders(req) {
 			if _, exists, err := e.probe(ctx, p); err != nil {
 				return out, err
@@ -155,6 +175,7 @@ func (e *Engine) Preview(ctx context.Context, target model.Target, req RestoreRe
 			}
 		}
 	}
+	// Compose-Dateien.
 	if req.Config {
 		for _, f := range plan.files {
 			if err := folder("config", f.Dest); err != nil {
@@ -162,6 +183,7 @@ func (e *Engine) Preview(ctx context.Context, target model.Target, req RestoreRe
 			}
 		}
 	}
+	// Datenbank-Exporte.
 	if req.Dumps {
 		for _, d := range m.Dumps {
 			add("database", d.Container, "overwrite", "")
@@ -170,14 +192,16 @@ func (e *Engine) Preview(ctx context.Context, target model.Target, req RestoreRe
 	return out, nil
 }
 
-// missingFolders lists bind mounts whose content this restore does not bring.
+// missingFolders listet eingebundene Ordner auf, deren Inhalt diese Wiederherstellung nicht mitbringt.
 func (p restorePlan) missingFolders(req RestoreRequest) []string {
+	// have: Ordner, die zurückkommen.
 	have := map[string]bool{}
 	if req.Data {
 		for _, d := range p.data {
 			have[d.Dest] = true
 		}
 	}
+	// need: Ordner, die gebraucht werden, aber fehlen. Systemordner zählen nicht.
 	need := map[string]bool{}
 	for _, c := range p.containers {
 		for _, b := range c.binds {
@@ -189,37 +213,42 @@ func (p restorePlan) missingFolders(req RestoreRequest) []string {
 	return sortedKeys(need)
 }
 
-// undoNote is enough to bring the old containers back, even after a crash.
+// undoNote enthält alles, um die alten Container zurückzuholen, auch nach einem Absturz.
 type undoNote struct {
-	Run     string    `json:"run"`
-	Old     []oldOne  `json:"old"`
-	Created []string  `json:"created"`
-	At      time.Time `json:"at"`
+	Run     string    `json:"run"`     // Kennung
+	Old     []oldOne  `json:"old"`     // beiseitegelegte alte Container
+	Created []string  `json:"created"` // schon angelegte neue Container
+	At      time.Time `json:"at"`      // Zeitpunkt
 }
 
+// oldOne ist ein beiseitegelegter Container.
 type oldOne struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Running bool   `json:"running"`
-	Image   string `json:"image"`
+	ID      string `json:"id"`      // ID
+	Name    string `json:"name"`    // ursprünglicher Name
+	Running bool   `json:"running"` // lief er?
+	Image   string `json:"image"`   // sein Image
 }
 
+// saveUndo speichert die Notiz in der Datenbank.
 func (e *Engine) saveUndo(n *undoNote) error { return e.S.Put(bucketUndo, n.Run, n) }
 
-// undo removes half-restored containers and puts the old ones back.
+// undo entfernt halb wiederhergestellte Container und setzt die alten wieder ein.
 func (e *Engine) undo(ctx context.Context, n *undoNote) error {
 	var errs []error
+	// Neue Container löschen, Volumes bleiben.
 	for _, id := range n.Created {
 		if err := e.D.RemoveContainer(ctx, id, false); err != nil && !docker.IsNotFound(err) {
 			errs = append(errs, err)
 		}
 	}
-	for i := len(n.Old) - 1; i >= 0; i-- { // stopped in reverse order
+	for i := len(n.Old) - 1; i >= 0; i-- { // gestoppt wurde in umgekehrter Reihenfolge
 		o := n.Old[i]
 		c, err := e.D.InspectContainer(ctx, o.ID)
+		// Alten Container gibt es nicht mehr: weiter.
 		if docker.IsNotFound(err) {
 			continue
 		}
+		// Ursprünglichen Namen zurückgeben und starten, falls er vorher lief.
 		if err == nil && c.Name != o.Name {
 			err = e.D.RenameContainer(ctx, o.ID, o.Name)
 		}
@@ -230,15 +259,18 @@ func (e *Engine) undo(ctx context.Context, n *undoNote) error {
 			errs = append(errs, fmt.Errorf("%s: %w", o.Name, err))
 		}
 	}
+	// Nur wenn alles geklappt hat, wird die Notiz gelöscht. Sonst folgt beim nächsten Start ein neuer
+	// Versuch.
 	if len(errs) == 0 {
 		return e.S.Delete(bucketUndo, n.Run)
 	}
 	return errors.Join(errs...)
 }
 
-// restoreProject restores one snapshot.
+// restoreProject stellt einen Snapshot wieder her.
 func (t *task) restoreProject(target model.Target, req RestoreRequest) (err error) {
 	e, ctx := t.e, t.ctx
+	// Plan erstellen und Hinweise ins Protokoll schreiben.
 	m, plan, warnings, err := e.prepare(ctx, target, &req)
 	if err != nil {
 		return err
@@ -248,31 +280,37 @@ func (t *task) restoreProject(target model.Target, req RestoreRequest) (err erro
 		t.warn("%s", "%s", w)
 	}
 	t.phase(e.T("Stelle %s wieder her", "Restoring %s"), name)
+	// Zuerst prüfen, ob alle Laufwerke da sind.
 	if err := t.checkFolders(plan, req); err != nil {
 		return err
 	}
+	// Sicherheits-Snapshot des jetzigen Stands, nur am alten Ort nötig.
 	if req.Safety && !plan.renamed {
 		if err := t.safetySnapshot(target, plan.project); err != nil {
 			return err
 		}
 		t.phase(e.T("Stelle %s wieder her", "Restoring %s"), name)
 	}
+	// Images aus dem Backup laden.
 	if req.Images {
 		if err := t.loadImages(target, req.Snapshot); err != nil {
 			return err
 		}
 	}
+	// Fehlende Images herunterladen.
 	if req.Containers {
 		if err := t.needImages(plan); err != nil {
 			return err
 		}
 	}
+	// dropIP merkt sich Netzwerke, die einen neuen Adressbereich bekommen.
 	dropIP := map[string]bool{}
 	if req.Containers {
 		if err := t.createNetworks(plan, dropIP); err != nil {
 			return err
 		}
 	}
+	// Fehlende Volumes anlegen, vorhandene bleiben bestehen.
 	if req.Containers || req.Data {
 		for _, v := range plan.volumes {
 			if _, err := e.D.InspectVolume(ctx, v.Name); docker.IsNotFound(err) {
@@ -285,6 +323,8 @@ func (t *task) restoreProject(target model.Target, req RestoreRequest) (err erro
 		}
 	}
 
+	// Notiz zum Rückgängigmachen. Geht ab hier etwas schief, holt der folgende Block die alten Container
+	// zurück, auch nach einem Abbruch (bis zu 5 Minuten lang).
 	undo := &undoNote{Run: t.run.ID + "-" + NewID(), At: time.Now()}
 	defer func() {
 		if err == nil {
@@ -301,13 +341,16 @@ func (t *task) restoreProject(target model.Target, req RestoreRequest) (err erro
 			t.info("Die vorherigen Container sind wieder da", "The previous containers are back")
 		}
 	}()
+	// Alte Container stoppen und umbenennen.
 	if req.Containers {
 		if err := t.setAside(plan, undo); err != nil {
 			return err
 		}
 	}
+	// resume startet Container, die nur wegen der Daten angehalten wurden.
 	resume := func() {}
 	defer func() { resume() }()
+	// Daten zurückschreiben. Vorher alle anhalten, die darauf zugreifen.
 	if req.Data {
 		if resume, err = t.haltUsers(plan); err != nil {
 			return err
@@ -316,17 +359,20 @@ func (t *task) restoreProject(target model.Target, req RestoreRequest) (err erro
 			return err
 		}
 	}
+	// Compose-Dateien zurückschreiben.
 	if req.Config {
 		if err := t.restoreConfig(target, req.Snapshot, plan.files); err != nil {
 			return err
 		}
 	}
+	// Container anlegen und starten.
 	if req.Containers {
 		if err := t.createContainers(plan, req, dropIP, undo); err != nil {
 			return err
 		}
 	}
-	resume() // imports need running databases
+	resume() // zum Einspielen müssen die Datenbanken laufen
+	// Datenbank-Exporte einspielen, falls gewünscht.
 	if req.Dumps {
 		for _, d := range m.Dumps {
 			c := newPlanner(m, req).names[d.Container]
@@ -337,21 +383,23 @@ func (t *task) restoreProject(target model.Target, req RestoreRequest) (err erro
 		}
 	}
 
-	// Success: the old containers are no longer needed.
+	// Geschafft: Die alten Container werden nicht mehr gebraucht.
 	for _, o := range undo.Old {
 		if err := e.D.RemoveContainer(ctx, o.ID, false); err != nil && !docker.IsNotFound(err) {
 			t.warn("Der alte Container %s konnte nicht gelöscht werden: %v", "The old container %s could not be deleted: %v", o.Name+oldMark, err)
 			continue
 		}
-		e.dropImage(ctx, o.Image) // left over from an earlier restore
+		e.dropImage(ctx, o.Image) // Rest einer früheren Wiederherstellung
 	}
+	// Notiz leeren und löschen.
 	undo.Old, undo.Created = nil, nil
 	return e.S.Delete(bucketUndo, undo.Run)
 }
 
-// checkFolders refuses paths on volumes this NAS does not have.
+// checkFolders lehnt Pfade auf Laufwerken ab, die es hier nicht gibt.
 func (t *task) checkFolders(plan restorePlan, req RestoreRequest) error {
 	e := t.e
+	// Alle Ordner sammeln, in die geschrieben wird.
 	var paths []string
 	if req.Data {
 		for _, d := range plan.data {
@@ -368,6 +416,7 @@ func (t *task) checkFolders(plan restorePlan, req RestoreRequest) error {
 			paths = append(paths, f.Dest)
 		}
 	}
+	// Jedes Laufwerk nur einmal prüfen.
 	seen := map[string]bool{}
 	for _, p := range paths {
 		if seen[rootOf(p)] {
@@ -384,27 +433,32 @@ func (t *task) checkFolders(plan restorePlan, req RestoreRequest) error {
 	return nil
 }
 
+// safetySnapshot sichert den jetzigen Stand, bevor etwas ersetzt wird.
 func (t *task) safetySnapshot(target model.Target, project string) error {
 	_, ok, err := t.e.Project(t.ctx, project)
 	if err != nil {
 		return err
 	}
+	// Gibt es hier keine Container des Projekts, entfällt der Sicherheits-Snapshot. Das gilt auch, wenn noch
+	// Volumes übrig sind.
 	if !ok {
 		t.info("Kein Sicherheits-Snapshot nötig, das Projekt gibt es hier nicht", "No safety snapshot needed, the project does not exist here")
 		return nil
 	}
 	t.info("Erstelle zuerst einen Sicherheits-Snapshot", "Creating a safety snapshot first")
+	// Container dafür kurz stoppen und alles außer Datenbank-Exporten sichern.
 	err = t.backupProject(backupRequest{
 		project: project, mode: model.ModeStop, targets: []model.Target{target}, safety: true,
 		selection: model.Selection{Config: true, Images: true, Data: true},
 	})
+	// Ohne Sicherheits-Snapshot wird nichts verändert.
 	if err != nil {
 		return t.e.errorf("Der Sicherheits-Snapshot ist fehlgeschlagen, deshalb wurde nichts verändert: %w", "The safety snapshot failed, so nothing was changed: %w", err)
 	}
 	return nil
 }
 
-// loadImages restores the image folder inside a helper and streams it to Docker.
+// loadImages holt den Image-Ordner in einen Hilfscontainer und reicht ihn an Docker weiter.
 func (t *task) loadImages(target model.Target, snapshot string) error {
 	t.info("Lade Images aus dem Backup", "Loading images from the backup")
 	h := helper{
@@ -415,6 +469,7 @@ func (t *task) loadImages(target model.Target, snapshot string) error {
 				return err
 			}
 			defer r.Close()
+			// Docker erwartet die Dateien ohne den Ordnernamen images/ davor.
 			in := renameTar(r, func(n string) string { return strings.TrimPrefix(strings.TrimPrefix(n, "images"), "/") })
 			defer in.Close()
 			return t.e.D.LoadImages(ctx, in)
@@ -423,22 +478,25 @@ func (t *task) loadImages(target model.Target, snapshot string) error {
 	return t.e.onTarget(t.ctx, target, h, "restore", snapshot, "--json", "--no-lock", "--target", "/", "--include", imageFolder)
 }
 
-// needImages downloads images that are neither present nor in the backup.
+// needImages lädt Images herunter, die weder vorhanden noch im Backup sind.
 func (t *task) needImages(plan restorePlan) error {
 	e := t.e
 	done := map[string]bool{}
 	for i := range plan.containers {
 		c := &plan.containers[i]
+		// Jedes Image nur einmal prüfen.
 		ref, _ := c.body["Image"].(string)
 		if done[ref] {
 			continue
 		}
 		done[ref] = true
+		// Schon vorhanden: nichts zu tun.
 		if _, err := e.D.InspectImage(t.ctx, ref); err == nil {
 			continue
 		} else if !docker.IsNotFound(err) {
 			return err
 		}
+		// Nach Namen herunterladen. Klappt das nicht, über die gemerkte Prüfsumme versuchen.
 		t.info("Lade Image %s herunter", "Downloading image %s", ref)
 		err := e.D.PullImage(t.ctx, ref)
 		if err != nil && c.Digest != "" {
@@ -453,15 +511,19 @@ func (t *task) needImages(plan restorePlan) error {
 	return nil
 }
 
+// createNetworks legt fehlende Netzwerke an.
 func (t *task) createNetworks(plan restorePlan, dropIP map[string]bool) error {
 	e := t.e
 	for _, n := range plan.networks {
+		// Vorhandene bleiben unverändert.
 		if _, err := e.D.InspectNetwork(t.ctx, n.Name); err == nil {
 			continue
 		} else if !docker.IsNotFound(err) {
 			return err
 		}
 		err := e.D.CreateNetwork(t.ctx, n)
+		// Ist der alte Adressbereich belegt, Docker einen neuen wählen lassen und feste Adressen später
+		// weglassen.
 		if err != nil && n.IPAM != nil {
 			first := err
 			n.IPAM = nil
@@ -477,13 +539,14 @@ func (t *task) createNetworks(plan restorePlan, dropIP map[string]bool) error {
 	return nil
 }
 
-// setAside stops and renames containers that will be replaced.
+// setAside stoppt Container, die ersetzt werden, und benennt sie um.
 func (t *task) setAside(plan restorePlan, undo *undoNote) error {
 	e := t.e
 	set, err := e.S.GetSettings()
 	if err != nil {
 		return err
 	}
+	// Rückwärts, damit Abhängige zuerst stoppen.
 	for i := len(plan.containers) - 1; i >= 0; i-- {
 		c, err := e.D.InspectContainer(t.ctx, plan.containers[i].Name)
 		if docker.IsNotFound(err) {
@@ -492,14 +555,17 @@ func (t *task) setAside(plan restorePlan, undo *undoNote) error {
 		if err != nil {
 			return err
 		}
+		// Sich selbst ersetzen geht nicht.
 		if c.ID == e.selfID {
 			return e.errorf("StackArche kann sich nicht selbst ersetzen", "StackArche cannot replace itself")
 		}
+		// Zuerst die Notiz speichern, dann erst etwas verändern.
 		cfg, _ := decodeBasics(c)
 		undo.Old = append(undo.Old, oldOne{ID: c.ID, Name: c.Name, Running: c.State.Running, Image: cfg.Image})
 		if err := e.saveUndo(undo); err != nil {
 			return err
 		}
+		// Pausierte Container lassen sich nicht stoppen, also erst weiterlaufen lassen.
 		if c.State.Paused {
 			if err := e.D.UnpauseContainer(t.ctx, c.ID); err != nil {
 				return err
@@ -511,6 +577,7 @@ func (t *task) setAside(plan restorePlan, undo *undoNote) error {
 				return err
 			}
 		}
+		// Der alte Name wird frei für den neuen Container.
 		if err := e.D.RenameContainer(t.ctx, c.ID, c.Name+oldMark+undo.Run); err != nil {
 			return err
 		}
@@ -518,7 +585,8 @@ func (t *task) setAside(plan restorePlan, undo *undoNote) error {
 	return nil
 }
 
-// haltUsers stops every running container that uses the data to be replaced.
+// haltUsers stoppt alle laufenden Container, die auf die zu ersetzenden Daten zugreifen, auch die anderer
+// Projekte.
 func (t *task) haltUsers(plan restorePlan) (func(), error) {
 	e := t.e
 	list, err := e.D.ListContainers(t.ctx)
@@ -526,10 +594,12 @@ func (t *task) haltUsers(plan restorePlan) (func(), error) {
 		return func() {}, err
 	}
 	var using []*docker.Container
+	// Sich selbst, Hilfscontainer und gestoppte überspringen.
 	for _, c := range list {
 		if c.ID == e.selfID || c.Labels[helperLabel] != "" || c.State != "running" {
 			continue
 		}
+		// Greift einer seiner Ordner auf die Daten zu, wird er vorgemerkt.
 		for _, m := range c.Mounts {
 			if slices.ContainsFunc(plan.data, func(d planData) bool { return d.touches(m) }) {
 				x, err := e.D.InspectContainer(t.ctx, c.ID)
@@ -544,6 +614,7 @@ func (t *task) haltUsers(plan restorePlan) (func(), error) {
 	return t.halt(startOrder(using), model.ModeStop)
 }
 
+// touches sagt, ob ein eingebundener Ordner die Daten berührt.
 func (d planData) touches(m docker.MountPoint) bool {
 	if d.Type != m.Type {
 		return false
@@ -554,10 +625,12 @@ func (d planData) touches(m docker.MountPoint) bool {
 	if systemPath(m.Source) {
 		return false
 	}
+	// Ordner überschneiden sich, wenn einer im anderen liegt.
 	a, b := path.Clean(d.Dest)+"/", path.Clean(m.Source)+"/"
 	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
 }
 
+// restoreProgress liest den Fortschritt aus den Meldungen von restic.
 func (t *task) restoreProgress() *lineWriter {
 	return &lineWriter{fn: func(l []byte) {
 		var x struct {
@@ -570,12 +643,14 @@ func (t *task) restoreProgress() *lineWriter {
 	}}
 }
 
-// restoreData writes volumes and folders back exactly as they were.
+// restoreData schreibt Volumes und Ordner genau so zurück, wie sie waren.
 func (t *task) restoreData(target model.Target, snapshot string, data []planData) error {
 	e := t.e
+	// exact stellt wieder her, check prüft vorher dieselben Ordner.
 	exact := helper{Stdout: t.restoreProgress()}
 	var check helper
 	var includes []planData
+	// Einzelne Dateien kommen später, hier nur Volumes und Ordner.
 	for _, d := range data {
 		if d.File {
 			continue
@@ -585,20 +660,22 @@ func (t *task) restoreData(target model.Target, snapshot string, data []planData
 			x := mount{Type: "volume", Source: d.Dest, Target: dataPath(d.Key)}
 			exact.Mounts, check.Mounts = append(exact.Mounts, x), append(check.Mounts, x)
 		} else {
-			b := d.Dest + ":" + dataPath(d.Key) // created when missing
+			b := d.Dest + ":" + dataPath(d.Key) // wird angelegt, wenn er fehlt
 			exact.Binds, check.Binds = append(exact.Binds, b), append(check.Binds, b)
 		}
 	}
 	if len(includes) > 0 {
 		t.info("Stelle Daten wieder her", "Restoring data")
-		// A backup target inside a folder is not part of the snapshot. Deleting
-		// surplus files there would destroy the backups themselves.
+		// Ein Backup-Ziel innerhalb eines Ordners ist nicht Teil des Snapshots. Würde man dort überzählige
+		// Dateien löschen, wären die Backups selbst weg.
 		nested := map[string]bool{}
 		check.Entrypoint, check.Cmd = []string{"stackarche"}, []string{"internal", "markers", "/backup/data"}
 		check.Stdout = &lineWriter{fn: func(l []byte) { nested[string(l)] = true }}
 		if err := e.run(t.ctx, check); err != nil {
 			return err
 		}
+		// clean: exakt wiederherstellen (--delete löscht Überzähliges). keep: nur zurückschreiben, nichts
+		// löschen.
 		var clean, keep []string
 		for _, d := range includes {
 			if nested[d.Key] {
@@ -608,6 +685,7 @@ func (t *task) restoreData(target model.Target, snapshot string, data []planData
 				clean = append(clean, "--include", dataPath(d.Key))
 			}
 		}
+		// Gemeinsamer Teil des Befehls. --no-lock liest, ohne das Ziel zu sperren.
 		base := []string{"restore", snapshot, "--json", "--no-lock", "--target", "/"}
 		if len(clean) > 0 {
 			if err := t.tolerant(e.onTarget(t.ctx, target, exact, append(append(slices.Clone(base), "--delete"), clean...)...)); err != nil {
@@ -620,6 +698,7 @@ func (t *task) restoreData(target model.Target, snapshot string, data []planData
 			}
 		}
 	}
+	// Zum Schluss die einzeln eingebundenen Dateien.
 	for _, d := range data {
 		if !d.File {
 			continue
@@ -631,16 +710,19 @@ func (t *task) restoreData(target model.Target, snapshot string, data []planData
 	return nil
 }
 
-// tolerant accepts a restore whose only problem is that the file system cannot
-// store extended attributes, which is common on NAS volumes.
+// tolerant akzeptiert eine Wiederherstellung, bei der nur erweiterte Dateiattribute fehlten. Viele
+// NAS-Laufwerke können sie nicht speichern.
 func (t *task) tolerant(err error) error {
 	var x *exitError
+	// Nur Exit-Code 1 kommt dafür infrage.
 	if !errors.As(err, &x) || x.Code != 1 {
 		return err
 	}
+	// Meldungen zählen: attrs betrifft nur Attribute, other ist alles andere.
 	other := 0
 	attrs := 0
 	for _, l := range strings.Split(x.Stderr, "\n") {
+		// Nur Fehlermeldungen beachten. restic schreibt sie als JSON, eine je Zeile.
 		var m struct {
 			Type  string `json:"message_type"`
 			Error struct {
@@ -650,6 +732,8 @@ func (t *task) tolerant(err error) error {
 		if json.Unmarshal([]byte(strings.TrimSpace(l)), &m) != nil || m.Type != "error" {
 			continue
 		}
+		// Fehler bei Zusatzmerkmalen von Dateien sind harmlos, wenn das Dateisystem sie nicht kennt. Alles
+		// andere zählt als echter Fehler.
 		low := strings.ToLower(m.Error.Message)
 		if strings.Contains(low, "xattr") || strings.Contains(low, "operation not supported") {
 			attrs++
@@ -657,6 +741,7 @@ func (t *task) tolerant(err error) error {
 			other++
 		}
 	}
+	// Ausschließlich Attribute betroffen: Warnung statt Fehler.
 	if attrs > 0 && other == 0 {
 		t.warn("Einige erweiterte Dateiattribute kann dieses Laufwerk nicht speichern. Inhalte und Rechte sind vollständig.",
 			"This volume cannot store some extended file attributes. Contents and permissions are complete.")
@@ -665,43 +750,49 @@ func (t *task) tolerant(err error) error {
 	return err
 }
 
+// restoreOneFile stellt eine einzeln eingebundene Datei wieder her.
 func (t *task) restoreOneFile(target model.Target, snapshot string, d planData) error {
 	a, err := repoAccess(target, "a")
 	if err != nil {
 		return err
 	}
-	// restic runs as a child here and finds its settings in the environment.
+	// restic läuft hier als Unterprozess und findet seine Einstellungen in Umgebungsvariablen.
 	files := a.files
 	files[secretDir+"/rclone.conf"] = []byte(a.rclone)
 	h := helper{
 		Files: files, Mounts: append(a.mounts, mount{Type: "volume", Source: cacheVolume, Target: "/cache"}),
+		// Den Elternordner einbinden, weil es die Datei vielleicht noch nicht gibt.
 		Binds: []string{path.Dir(d.Dest) + ":/parent"},
 		Env: []string{"RESTIC_REPOSITORY=" + a.repo, "RESTIC_PASSWORD_FILE=" + a.pass, "RESTIC_CACHE_DIR=/cache",
 			"RCLONE_CONFIG=" + secretDir + "/rclone.conf", "HOME=/root"},
 	}
+	// Zuerst gegebenenfalls die Festplatte prüfen, dann den Hilfsbefehl starten.
 	argv := append(slices.Clone(a.guard), "stackarche", "internal", "restore-file", snapshot, d.Key, path.Base(d.Dest))
 	h.Entrypoint, h.Cmd = argv[:1], argv[1:]
 	return t.e.explain(t.e.run(t.ctx, h))
 }
 
-// restoreConfig writes compose files back next to whatever else is there.
+// restoreConfig schreibt Compose-Dateien zurück und lässt andere Dateien im Ordner stehen.
 func (t *task) restoreConfig(target model.Target, snapshot string, files []planFiles) error {
 	if len(files) == 0 {
 		return nil
 	}
 	h := helper{Stdout: t.restoreProgress()}
 	args := []string{"restore", snapshot, "--json", "--no-lock", "--target", "/"}
+	// Jeden Ordner an der passenden Stelle einbinden.
 	for _, f := range files {
 		dir := fmt.Sprintf("/backup/meta/compose/%d", f.Index)
 		h.Binds = append(h.Binds, f.Dest+":"+dir)
-		args = append(args, "--include", dir+"/*") // not the folder's own permissions
+		args = append(args, "--include", dir+"/*") // nicht die Rechte des Ordners selbst
 		t.info("Stelle Compose-Dateien in %s wieder her", "Restoring compose files in %s", f.Dest)
 	}
 	return t.tolerant(t.e.onTarget(t.ctx, target, h, args...))
 }
 
+// createContainers legt die Container an und startet sie.
 func (t *task) createContainers(plan restorePlan, req RestoreRequest, dropIP map[string]bool, undo *undoNote) error {
 	e, ctx := t.e, t.ctx
+	// Fehlende Ordner leer anlegen. Docker erledigt das beim Einbinden, das Programm „true“ tut nichts.
 	for _, p := range plan.missingFolders(req) {
 		if _, ok, err := e.probe(ctx, p); err != nil {
 			return err
@@ -713,6 +804,7 @@ func (t *task) createContainers(plan restorePlan, req RestoreRequest, dropIP map
 			return err
 		}
 	}
+	// Container in Startreihenfolge anlegen und sofort in der Notiz vermerken.
 	for _, c := range plan.containers {
 		stripIP(c, dropIP)
 		t.info("Lege Container %s an", "Creating container %s", c.Name)
@@ -724,15 +816,18 @@ func (t *task) createContainers(plan restorePlan, req RestoreRequest, dropIP map
 		if err := e.saveUndo(undo); err != nil {
 			return err
 		}
+		// Weitere Netzwerke verbinden.
 		for _, n := range sortedKeys(c.extra) {
 			if err := e.D.ConnectNetwork(ctx, n, id, c.extra[n]); err != nil {
 				return fmt.Errorf("%s: %w", c.Name, err)
 			}
 		}
 	}
+	// Nur anlegen, nicht starten.
 	if !req.Start {
 		return nil
 	}
+	// Nur Container starten, die beim Sichern liefen.
 	started := map[string]string{}
 	for i, c := range plan.containers {
 		if !c.Running {
@@ -748,6 +843,7 @@ func (t *task) createContainers(plan restorePlan, req RestoreRequest, dropIP map
 	if len(started) == 0 {
 		return nil
 	}
+	// 3 Sekunden warten und nachsehen, ob sich einer gleich wieder beendet hat.
 	if !sleep(ctx, 3*time.Second) {
 		return ctx.Err()
 	}
@@ -759,13 +855,15 @@ func (t *task) createContainers(plan restorePlan, req RestoreRequest, dropIP map
 	return nil
 }
 
-// stripIP removes fixed addresses that do not fit a network's new range.
+// stripIP entfernt feste Adressen, die nicht in den neuen Adressbereich passen.
 func stripIP(c planContainer, dropIP map[string]bool) {
+	// In den weiteren Netzwerken …
 	for n, ep := range c.extra {
 		if dropIP[n] {
 			delete(ep, "IPAMConfig")
 		}
 	}
+	// … und im Hauptnetzwerk.
 	nc, _ := c.body["NetworkingConfig"].(map[string]any)
 	eps, _ := nc["EndpointsConfig"].(map[string]any)
 	for n, ep := range eps {
@@ -775,17 +873,19 @@ func stripIP(c planContainer, dropIP map[string]bool) {
 	}
 }
 
-// StartRestore queues the restore of one snapshot.
+// StartRestore reiht die Wiederherstellung eines Snapshots ein.
 func (e *Engine) StartRestore(req RestoreRequest, project string) (model.Run, error) {
 	target, err := e.Target(req.Target)
 	if err != nil {
 		return model.Run{}, err
 	}
+	// Überschrift für das Protokoll, bei neuem Namen mit Pfeil.
 	title := projectName(project)
 	if req.NewName != "" {
 		title += " → " + req.NewName
 	}
 	return e.submit(model.Run{Kind: "restore", Title: title, Trigger: "manual"}, func(t *task) error {
+		// Ziel prüfen, wiederherstellen und das Ergebnis vermerken.
 		target, err := e.ready(t.ctx, target)
 		if err != nil {
 			return err
@@ -798,7 +898,7 @@ func (e *Engine) StartRestore(req RestoreRequest, project string) (model.Run, er
 	})
 }
 
-// StartPathRestore puts one file or folder back to its original place.
+// StartPathRestore legt eine Datei oder einen Ordner an den ursprünglichen Platz zurück.
 func (e *Engine) StartPathRestore(targetID, snapshot, p string) (model.Run, error) {
 	target, err := e.Target(targetID)
 	if err != nil {
@@ -814,15 +914,18 @@ func (e *Engine) StartPathRestore(targetID, snapshot, p string) (model.Run, erro
 		if err != nil {
 			return err
 		}
+		// Plan für den alten Ort, nur Daten.
 		plan, err := makePlan(m, RestoreRequest{Data: true})
 		if err != nil {
 			return err
 		}
+		// Das Volume oder den Ordner suchen, in dem der Pfad liegt.
 		for _, d := range plan.data {
 			root := dataPath(d.Key)
 			if p != root && !strings.HasPrefix(p, root+"/") {
 				continue
 			}
+			// Nur dieses eine bearbeiten: Laufwerk prüfen und Zugreifende anhalten.
 			plan.data = []planData{d}
 			if err := t.checkFolders(plan, RestoreRequest{Data: true}); err != nil {
 				return err
@@ -832,6 +935,7 @@ func (e *Engine) StartPathRestore(targetID, snapshot, p string) (model.Run, erro
 			if err != nil {
 				return err
 			}
+			// Einzelne Datei oder Teil eines Ordners.
 			if d.File {
 				err = t.restoreOneFile(target, snapshot, d)
 			} else {
@@ -848,11 +952,12 @@ func (e *Engine) StartPathRestore(targetID, snapshot, p string) (model.Run, erro
 			}
 			return err
 		}
+		// Der Pfad gehört zu keinem Volume und keinem Ordner.
 		return e.errorf("Nur Dateien aus Volumes und Ordnern lassen sich direkt zurücklegen. Bitte herunterladen.", "Only files from volumes and folders can be put back directly. Please download it.")
 	})
 }
 
-// recoverUndo brings containers back that a crash left set aside.
+// recoverUndo holt Container zurück, die nach einem Absturz beiseitegelegt geblieben sind.
 func (e *Engine) recoverUndo(ctx context.Context) error {
 	notes, err := store.List[undoNote](e.S, bucketUndo)
 	if err != nil {
