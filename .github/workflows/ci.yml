@@ -39,6 +39,27 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: image, path: /tmp/image.tar, retention-days: 3 }
 
+  # Emulated, so this only proves that the ARM image builds, starts and brings working tools.
+  arm64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/arm64
+          tags: stackarche:arm64
+          load: true
+          cache-from: type=gha
+      - run: |
+          test "$(docker image inspect -f '{{.Architecture}}' stackarche:arm64)" = arm64
+          docker run --rm --platform linux/arm64 --entrypoint sh stackarche:arm64 -c 'uname -m && restic version && rclone version && stackarche version'
+          docker run -d --name arm --platform linux/arm64 -p 8787:8787 -v /var/run/docker.sock:/var/run/docker.sock stackarche:arm64
+          for i in $(seq 30); do curl -fsS http://localhost:8787/healthz && exit 0; sleep 2; done
+          docker logs arm; exit 1
+
   e2e:
     needs: image
     runs-on: ubuntu-latest
